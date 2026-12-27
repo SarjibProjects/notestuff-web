@@ -2,7 +2,7 @@
 import {useState,useEffect,useCallback,useRef} from "react";
 import {createPortal} from "react-dom";
 import Friends from "./Friends";
-import {Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
+import {Pencil,Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
 import {useBack} from "../lib/useBack";
 import {isDemo,supabase} from "@/lib/supabase";
 
@@ -18,12 +18,26 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  const [filter,select]=useState("Agenda"),[panel,pane]=useState("");
  const [priority,choose]=useState<Item["priority"]>("Medium"),[when,schedule]=useState("");
  useBack(open&&!!panel,()=>pane(""),19);
+ const [editing,edit]=useState<Item|null>(null),[known,verified]=useState(false);
+ function localTime(value:string){
+   const d=new Date(value);
+   return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+ }
+ function compose(i:Item|null){
+   edit(i);choose(i?.priority??"Medium");schedule(i?localTime(i.due_at):"");warn("");pane("new");
+ }
+ function access(i:Item){
+   if(!known&&!isDemo)return "Sharing status unavailable";
+   const names=contacts.filter(c=>c.shared.includes(i.id)).map(c=>"@"+c.username);
+   return names.length?"Shared with "+names.join(", "):"Only you";
+ }
  const version=useRef(0);
  const refresh=useCallback(async()=>{
    if(isDemo)return;
    const v=++version.current;
    const [{data,error},people]=await Promise.all([supabase.from("ns_reminders").select("*").eq("user_id",uid).order("due_at"),supabase.rpc("ns_reminder_contacts")]);
    if(version.current!==v)return;
+   verified(!people.error);
    if(people.error)warn("Unable to load friends.");
    else setContacts(people.data as Contact[]);
    if(error)warn("Unable to sync reminders.");
@@ -45,7 +59,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
    wait(true);warn("");
    try{
      if((await task).error)throw Error();
-     if(form){pane("");select("Agenda");schedule("");choose("Medium")}await refresh();
+     if(form){pane("");if(!editing)select("Agenda");schedule("");choose("Medium")}await refresh();
    }catch{warn("Change failed. Please try again.")}
    finally{wait(false)}
  }
@@ -65,7 +79,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
    void save((patch?table.update(patch):table.delete()).eq("id",i.id).eq("due_at",i.due_at));
  }
  const snooze=(i:Item)=><button disabled={busy} className={field+" text-sm text-zinc-900 dark:text-white"} onClick={()=>change(i,{due_at:new Date(Date.now()+600000).toISOString()})}>Snooze 10 min</button>;
- const add=<button onClick={()=>pane("new")} className={primary+" inline-flex items-center justify-center gap-2 shadow-sm text-sm"}><Plus size={18}/>New reminder</button>;
+ const add=<button onClick={()=>compose(null)} className={primary+" inline-flex items-center justify-center gap-2 shadow-sm text-sm"}><Plus size={18}/>New reminder</button>;
  const focus=due[0]||next;
  return <>
  {visible&&<button aria-label="Reminders" title="Reminders" className="relative p-1" onClick={()=>show(true)}><Bell size={21}/>{due.length>0&&<span className="absolute -top-2 -right-1 bg-red-600 text-white rounded-full px-1 text-xs">{due.length}</span>}</button>}
@@ -112,16 +126,17 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  {i.sensitive&&<span className="flex items-center gap-1"><Zap size={14}/>Time sensitive</span>}
  </div>
  {late&&<div className="mt-3">{snooze(i)}</div>}
- {!isDemo&&(i.shared_by?<p className="text-sm mt-2">From @{contacts.find(c=>c.person===i.shared_by)?.username??"friend"}</p>:(!i.done||count>0)&&
+ {!i.shared_by&&<div className="flex flex-wrap items-center gap-3 mt-3 text-sm"><button className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 dark:text-indigo-300 py-1" onClick={()=>compose(i)}><Pencil size={15}/>Edit</button><span className="break-all">{access(i)}</span></div>}
+ {!isDemo&&(i.shared_by?<p className="text-sm mt-2">From @{contacts.find(c=>c.person===i.shared_by)?.username??"friend"}</p>:known&&(!i.done||count>0)&&
  <details className="mt-2">
- <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">{count?"Shared with "+count:"Share with friends"}</summary>
- <small>Everyone snoozes and completes separately. Stopping sharing removes their copy.</small>
+ <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">{count?"Manage sharing":"Share…"}</summary>
+ <small>Friends only receive a copy after you confirm. Later edits stay private.</small>
  {!contacts.some(c=>c.accepted)&&<p>Use Friends to add someone first.</p>}
  {contacts.filter(c=>c.accepted&&(!i.done||c.shared.includes(i.id))).map(c=>{
  const active=c.shared.includes(i.id);
  return <div className="flex items-center justify-between py-2 gap-2" key={c.person}>
  <span className="break-all">@{c.username}</span>
- <button disabled={busy} className={field} onClick={()=>void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}>{active?"Stop sharing":"Share"}</button></div>
+ <button disabled={busy} className={field} onClick={()=>{if(active||confirm("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the title, time and priority."))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
  })}
  </details>)}
  </div>
@@ -130,24 +145,30 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  <p className="text-xs text-slate-500 dark:text-zinc-400 my-5">Keep NoteStuff open for web alerts.</p>
  </div>
  {panel&&<div className="fixed inset-0 z-20 bg-slate-950/50 flex items-end sm:items-center justify-center backdrop-blur-sm" onClick={e=>{if(e.target===e.currentTarget)pane("")}}>
- <section role="dialog" aria-modal="true" aria-label={panel==="new"?"New reminder":"Friends"} className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-6 max-h-[94dvh] overflow-auto">
- <div className="flex items-center justify-between mb-5"><h2 className="font-bold text-2xl">{panel==="new"?"New reminder":"Friends"}</h2><button aria-label="Close" onClick={()=>pane("")}><X/></button></div>
+ <section role="dialog" aria-modal="true" aria-label={panel==="friends"?"Friends":editing?"Edit reminder":"New reminder"} className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-6 max-h-[94dvh] overflow-auto">
+ <div className="flex items-center justify-between mb-5"><h2 className="font-bold text-2xl">{panel==="friends"?"Friends":editing?"Edit reminder":"New reminder"}</h2><button aria-label="Close" onClick={()=>pane("")}><X/></button></div>
  {panel==="friends"?<Friends me={uid} changed={()=>void refresh()}/>:<form className="grid gap-4" onSubmit={e=>{
  e.preventDefault();const form=e.currentTarget,title=String(new FormData(form).get("title")).trim(),date=new Date(when);
- if(!title||!(date.getTime()>Date.now()))return warn("Enter a title and a future time.");
- const values={title,due_at:date.toISOString(),priority,sensitive:new FormData(form).has("sensitive")};
+ const unchanged=editing&&when===localTime(editing.due_at);
+ if(!title||(!unchanged&&!(date.getTime()>Date.now())))return warn("Enter a title and a future time.");
+ const values={title,due_at:unchanged&&editing?editing.due_at:date.toISOString(),priority,sensitive:new FormData(form).has("sensitive")};
+ if(editing){
+   if(isDemo){set(old=>old.map(i=>i.id===editing.id?{...i,...values}:i).sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at)));pane("");warn("");return}
+   void save(supabase.rpc("ns_edit_own_reminder",{item:editing.id,previous_due:editing.due_at,new_title:title,new_due:values.due_at,new_priority:priority,time_sensitive:values.sensitive}),form);return
+ }
  if(isDemo){set(old=>[...old,{...values,id:String(Date.now()),shared_by:null,done:false}].sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at)));pane("");select("Agenda");warn("");schedule("");choose("Medium");return}
  void save(supabase.from("ns_reminders").insert({user_id:uid,...values}),form)
  }}>
- <input required autoFocus name="title" maxLength={120} className={field+" text-lg w-full"} placeholder="What should you remember?"/>
+ <p className="text-sm">{editing?access(editing)+" · Edits stay on your copy.":"Only you · Share separately after saving."}</p>
+ <input required autoFocus defaultValue={editing?.title} name="title" maxLength={120} className={field+" text-lg w-full"} placeholder="What should you remember?"/>
  <label className="grid gap-2 font-medium min-w-0">Date and time<input required type="datetime-local" className={field+" w-full"} value={when} onChange={e=>schedule(e.target.value)}/></label>
  <div className="flex gap-2">{["In 30 min","In 1 hour","Tomorrow 9 AM"].map((x,k)=><button key={x} type="button" className="bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 rounded-full px-3 py-2 text-xs" onClick={()=>{
  const d=new Date(Date.now()+(k+1)*1800000);if(k===2){d.setTime(Date.now());d.setDate(d.getDate()+1);d.setHours(9,0)}
  schedule(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16))
  }}>{x}</button>)}</div>
  <fieldset><legend className="mb-2 font-medium">Priority</legend><div className="flex gap-2">{(["High","Medium","Low"] as const).map(p=><button key={p} type="button" aria-pressed={p===priority} className={"flex-1 py-3 text-sm font-semibold rounded-xl "+colors[p]+(p===priority?" ring-2 ring-indigo-500 ring-offset-2":"")} onClick={()=>choose(p)}>{p}</button>)}</div></fieldset>
- <label className="flex items-center gap-2 py-2"><Zap size={18}/> Time sensitive<input type="checkbox" name="sensitive" className="ml-auto size-5 accent-indigo-600"/></label>
- <button disabled={busy} className={primary}>Save reminder</button>
+ <label className="flex items-center gap-2 py-2"><Zap size={18}/> Time sensitive<input type="checkbox" name="sensitive" defaultChecked={editing?.sensitive} className="ml-auto size-5 accent-indigo-600"/></label>
+ <button disabled={busy} className={primary}>{editing?"Save changes":"Save reminder"}</button>
  </form>}
  <p role="alert" className="text-rose-500">{error}</p>
  </section></div>}
