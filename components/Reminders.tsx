@@ -7,11 +7,11 @@ import {useBack} from "../lib/useBack";
 import {isDemo,supabase} from "@/lib/supabase";
 
 type Contact={person:string,username:string,incoming:boolean,accepted:boolean,shared:string[]};
-type Item={shared_by:string|null,id:string,title:string,due_at:string,priority:"High"|"Medium"|"Low",sensitive:boolean,done:boolean};
+type Item={note_id?:string|null,shared_by:string|null,id:string,title:string,due_at:string,priority:"High"|"Medium"|"Low",sensitive:boolean,done:boolean};
 const rank={High:0,Medium:1,Low:2};
 const field="rounded-xl border border-zinc-400/50 px-3 py-2 bg-white dark:bg-zinc-900 min-w-0";
 const primary="rounded-xl bg-indigo-600 text-white font-semibold px-4 py-3";
-export default function Reminders({uid,visible,open,show}:{uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
+export default function Reminders({uid,visible,open,show,request,counts,noteTitle,visit}:{request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
  const [items,set]=useState<Item[]>([]), [error,warn]=useState("");
  const [now,tick]=useState(0), [busy,wait]=useState(false);
  const [contacts,setContacts]=useState<Contact[]>([]);
@@ -23,7 +23,17 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
    const d=new Date(value);
    return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
  }
- function compose(i:Item|null){
+ const [link,attach]=useState<string|null>(null);
+ useEffect(()=>{
+   const result:Record<string,number>={};
+   for(const i of items)if(i.note_id&&!i.done)result[i.note_id]=(result[i.note_id]||0)+1;
+   counts(result)
+ },[items,counts]);
+ useEffect(()=>{
+   if(request){compose(null,request.id)}
+ },[request]);
+ function compose(i:Item|null,id:string|null=null){
+   attach(i?.note_id||id);
    edit(i);choose(i?.priority??"Medium");schedule(i?localTime(i.due_at):"");warn("");pane("new");
  }
  function access(i:Item){
@@ -125,6 +135,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  <span className="flex gap-1 items-center"><Clock size={14}/>{late&&day(i)+" · "}{time(i)}</span>
  {i.sensitive&&<span className="flex items-center gap-1"><Zap size={14}/>Time sensitive</span>}
  </div>
+ {i.note_id&&<button className="mt-3 text-sm font-semibold text-indigo-600 dark:text-indigo-300 text-left break-words" onClick={()=>visit(i.note_id!)}>Open note · {noteTitle(i.note_id)} ↗</button>}
  {late&&<div className="mt-3">{snooze(i)}</div>}
  {!i.shared_by&&<div className="flex flex-wrap items-center gap-3 mt-3 text-sm"><button className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 dark:text-indigo-300 py-1" onClick={()=>compose(i)}><Pencil size={15}/>Edit</button><span className="break-all">{access(i)}</span></div>}
  {!isDemo&&(i.shared_by?<p className="text-sm mt-2">From @{contacts.find(c=>c.person===i.shared_by)?.username??"friend"}</p>:known&&(!i.done||count>0)&&
@@ -136,7 +147,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  const active=c.shared.includes(i.id);
  return <div className="flex items-center justify-between py-2 gap-2" key={c.person}>
  <span className="break-all">@{c.username}</span>
- <button disabled={busy} className={field} onClick={()=>{if(active||confirm("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the title, time and priority."))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
+ <button disabled={busy} className={field} onClick={()=>{if(active||confirm("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the reminder title, time and priority. Linked notes stay private."))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
  })}
  </details>)}
  </div>
@@ -151,7 +162,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  e.preventDefault();const form=e.currentTarget,title=String(new FormData(form).get("title")).trim(),date=new Date(when);
  const unchanged=editing&&when===localTime(editing.due_at);
  if(!title||(!unchanged&&!(date.getTime()>Date.now())))return warn("Enter a title and a future time.");
- const values={title,due_at:unchanged&&editing?editing.due_at:date.toISOString(),priority,sensitive:new FormData(form).has("sensitive")};
+ const values={note_id:link,title,due_at:unchanged&&editing?editing.due_at:date.toISOString(),priority,sensitive:new FormData(form).has("sensitive")};
  if(editing){
    if(isDemo){set(old=>old.map(i=>i.id===editing.id?{...i,...values}:i).sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at)));pane("");warn("");return}
    void save(supabase.rpc("ns_edit_own_reminder",{item:editing.id,previous_due:editing.due_at,new_title:title,new_due:values.due_at,new_priority:priority,time_sensitive:values.sensitive}),form);return
@@ -160,7 +171,8 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  void save(supabase.from("ns_reminders").insert({user_id:uid,...values}),form)
  }}>
  <p className="text-sm">{editing?access(editing)+" · Edits stay on your copy.":"Only you · Share separately after saving."}</p>
- <input required autoFocus defaultValue={editing?.title} name="title" maxLength={120} className={field+" text-lg w-full"} placeholder="What should you remember?"/>
+ {link&&<p className="text-sm rounded-xl bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 p-3 break-words">Linked note · {noteTitle(link)}<br/><small>Only you can use this link.</small></p>}
+ <input required autoFocus defaultValue={editing?.title??(link?"Review note":"")} name="title" maxLength={120} className={field+" text-lg w-full"} placeholder="What should you remember?"/>
  <label className="grid gap-2 font-medium min-w-0">Date and time<input required type="datetime-local" className={field+" w-full"} value={when} onChange={e=>schedule(e.target.value)}/></label>
  <div className="flex gap-2">{["In 30 min","In 1 hour","Tomorrow 9 AM"].map((x,k)=><button key={x} type="button" className="bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 rounded-full px-3 py-2 text-xs" onClick={()=>{
  const d=new Date(Date.now()+(k+1)*1800000);if(k===2){d.setTime(Date.now());d.setDate(d.getDate()+1);d.setHours(9,0)}
@@ -175,7 +187,7 @@ export default function Reminders({uid,visible,open,show}:{uid:string,visible:bo
  </section>}
  {urgent&&(urgent.priority==="High"||!open)&&<div role="alert" className={"fixed z-[10000] p-6 shadow-xl "+(urgent.priority==="High"?"inset-0 bg-indigo-950 text-white grid place-items-center":"bottom-4 right-4 left-4 md:left-auto md:w-96 bg-white text-zinc-900 rounded-2xl")}>
  <div className="max-w-lg break-words"><Bell/>{urgent.shared_by&&<p>From @{contacts.find(c=>c.person===urgent.shared_by)?.username??"friend"}</p>}<p>{urgent.priority} priority {urgent.sensitive?"· Time sensitive":""} · {new Date(urgent.due_at).toLocaleString()}</p>
- <h2 className="text-2xl font-bold my-4">{urgent.title}</h2><div className="text-zinc-900 dark:text-white"><div className="flex gap-3 flex-wrap"><button disabled={busy} className={primary+" flex gap-2"} onClick={()=>change(urgent,{done:true})}><Check/>Done</button>{snooze(urgent)}</div></div>{error}</div></div>}
+ <h2 className="text-2xl font-bold my-4">{urgent.title}</h2>{urgent.note_id&&urgent.priority!=="High"&&<button className="mb-4 underline" onClick={()=>{visit(urgent.note_id!)}}>Open note ↗</button>}<div className="text-zinc-900 dark:text-white"><div className="flex gap-3 flex-wrap"><button disabled={busy} className={primary+" flex gap-2"} onClick={()=>change(urgent,{done:true})}><Check/>Done</button>{snooze(urgent)}</div></div>{error}</div></div>}
  </>,document.body)}
  </>
 }

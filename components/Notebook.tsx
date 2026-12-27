@@ -11,7 +11,8 @@ const parent = (path: string) => path.split("/").slice(0,-1).join("/");
 const leaf = (path: string) => path.split("/").pop();
 const inside = (item: string, path: string) => item === path || item.startsWith(path + "/");
 
-export default function Notebook({onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+export default function Notebook({onNoteReminder,counts,onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+  onNoteReminder?:(note:Note)=>void;counts?:Record<string,number>;
   onReminders?:()=>void;
   remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number};
   choose?:(kind:Category)=>void;kind?:Category|null;clear?:()=>void;
@@ -123,6 +124,7 @@ export default function Notebook({onReminders,notes, open, create, tag, loading,
           </div>
           <button onClick={()=>open(n)} className="text-left mx-4 mb-2 font-semibold text-lg tracking-tight truncate after:absolute after:inset-0 after:rounded-2xl" title={n.title}>{n.title||"Untitled"}</button>
           <div className="flex flex-wrap items-center text-xs gap-1.5 px-4 pb-4">
+            {onNoteReminder&&<button type="button" onClick={()=>onNoteReminder(n)} className="relative z-10 inline-flex gap-1 items-center rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 px-2.5 py-2 font-medium"><Bell size={14}/>Add reminder{counts?.[n.id]?" · "+counts[n.id]+" pending":""}</button>}
             {userTags(n).map(t=><span key={t} style={{color,background}} className="truncate rounded-md px-2 py-1">#{t}</span>)}
             <button className="relative z-10 flex gap-1 items-center px-1 py-1 text-slate-500 dark:text-slate-400 hover:text-indigo-500" onClick={()=>{const t=prompt("Add tag");if(t)tag(n.id,t);}}><Tag size={12}/> Add tag</button>
           </div>
@@ -130,7 +132,7 @@ export default function Notebook({onReminders,notes, open, create, tag, loading,
             <Clock size={13} className="shrink-0"/><time className="shrink-0" title={new Date(n.updated_at).toLocaleString()}>{new Date(n.updated_at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</time>
             <Folder size={13} className="ml-auto shrink-0"/><span className="truncate">{location(n)||"My Notes"}</span>
           </div>
-          {menu===n.id&&<><label className="relative z-10 p-3 text-xs border-t border-slate-100 dark:border-zinc-800">Move to
+          {menu===n.id&&<>{onNoteReminder&&<button className="relative z-10 p-3 text-sm text-left" onClick={()=>{options(null);onNoteReminder(n)}}>Add reminder</button>}<label className="relative z-10 p-3 text-xs border-t border-slate-100 dark:border-zinc-800">Move to
           <select disabled={busy} value={tree.locations[n.id] || ""} className="block w-full mt-1 rounded-lg p-2 bg-slate-100 dark:bg-zinc-800" onChange={e=>{
             const locations={...tree.locations};
             if(e.target.value) locations[n.id]=e.target.value; else delete locations[n.id];

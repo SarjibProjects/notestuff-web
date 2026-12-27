@@ -511,6 +511,8 @@ export default function Workspace({product}:{product:Product}) {
   useBack(settings,()=>showSettings(false),15);
   const [inboxOpen,showInbox]=useState(false);
   useBack(inboxOpen,()=>showInbox(false),16);
+  const [reminderNote,requestReminder]=useState<{id:string,title:string}|null>(null);
+  const [noteCounts,setNoteCounts]=useState<Record<string,number>>({});
   const [remindersOpen,showReminders]=useState(false);
   useBack(remindersOpen,()=>showReminders(false),17);
   useBack(menuOpen,()=>setMenuOpen(false),12);
@@ -608,6 +610,10 @@ export default function Workspace({product}:{product:Product}) {
     if(!isDemo&&!userId)return;
     showReminders(true);
   };
+  const remindNote=(note:Summary)=>{
+    requestReminder({id:note.id,title:note.title||"Untitled"});
+    openReminders();
+  };
   const reminderLink=!journalOnly&&<button type="button" onClick={openReminders} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={18}/>Reminders</button>;
   const libraryTree=<NoteTree key="notes" notes={notes} active={space==="notes"} current={currentNoteId}
     browse={kind=>go(()=>{chooseCategory(kind);setSpace("notes");setMenuOpen(false);setView("notes");void loadNotesList()})}
@@ -646,6 +652,7 @@ export default function Workspace({product}:{product:Product}) {
           <span className={"font-bold text-lg "+(journalOnly?"text-orange-600":"text-indigo-600")}>{brand.name}</span>
         </div>
         <nav className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
+          {view==="canvas"&&space==="notes"&&notes.filter(n=>n.id===currentNoteId).map(n=><button key={n.id} onClick={()=>remindNote(n)} className="flex gap-2 items-center text-sm p-3 font-semibold"><Bell size={16}/>Remind me about this note</button>)}
           {reminderLink}
           {spaces.map((s) => {
             if(s.id==="notes")return libraryTree;
@@ -708,7 +715,14 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {(isDemo||userId)&&!journalOnly&&<Reminders key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
+            {(isDemo||userId)&&!journalOnly&&<Reminders request={reminderNote} counts={setNoteCounts}
+              noteTitle={id=>notes.find(n=>n.id===id)?.title||"Open note"}
+              visit={id=>{
+                const note=notes.find(n=>n.id===id);
+                if(!note){alert("Note unavailable. Refresh your library.");return}
+                if(view==="canvas"&&currentNoteId===id){showReminders(false);return}
+                void go(()=>{showReminders(false);openLibraryNote(note)})
+              }} key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
             {isDemo?<button onClick={()=>setTour(true)} className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">Demo tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{user}</div>}
           </div>
@@ -726,6 +740,7 @@ export default function Workspace({product}:{product:Product}) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
                 {profileButton}
+                {view==="canvas"&&space==="notes"&&notes.filter(n=>n.id===currentNoteId).map(n=><button key={n.id} onClick={()=>remindNote(n)} className="flex gap-2 items-center text-sm p-3 font-semibold"><Bell size={16}/>Remind me about this note</button>)}
                 {reminderLink}
           {spaces.map((s) => {
                   if(s.id==="notes")return libraryTree;
@@ -751,7 +766,7 @@ export default function Workspace({product}:{product:Product}) {
           {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
           {creatingFolder!==null && <TemplatePicker close={()=>pickTemplate(null)} create={handleNewNote}/>}
           {space === "notes" && view === "notes" && (
-            <Notebook onReminders={openReminders} remove={deleteNote} library={libraryState} key={categoryFilter||"home"} kind={categoryFilter} choose={chooseCategory} clear={()=>chooseCategory(null)} notes={notes} loading={notesLoading} tag={addTagToNote}
+            <Notebook onNoteReminder={remindNote} counts={noteCounts} onReminders={openReminders} remove={deleteNote} library={libraryState} key={categoryFilter||"home"} kind={categoryFilter} choose={chooseCategory} clear={()=>chooseCategory(null)} notes={notes} loading={notesLoading} tag={addTagToNote}
               create={(folder,active)=>{
                 if(!active){pickTemplate(folder);return}
                 const kind=active==="Freeform"?"Blank":active;
