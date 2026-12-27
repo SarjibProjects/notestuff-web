@@ -26,6 +26,7 @@ import {products,noteLink,type Product} from "@/lib/products";
 
 const Canvas=dynamic(()=>import("@/components/Canvas"),{ssr:false,loading:()=> <p className="p-4">Opening canvas…</p>});
 import { Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
+import Reminders from "./Reminders";
 import {supabase,isDemo,recoveryRedirect} from "@/lib/supabase";
 
 type Space = "notes" | "myday" | "social";
@@ -698,6 +699,7 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {!isDemo&&userId&&space==="notes"&&<Reminders key={userId} uid={userId} visible={view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
             {isDemo?<button onClick={()=>setTour(true)} className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">Demo tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{user}</div>}
           </div>
