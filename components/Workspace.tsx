@@ -605,7 +605,7 @@ export default function Workspace({product}:{product:Product}) {
   };
   const openReminders=()=>{
     setMenuOpen(false);
-    if(isDemo||!userId){alert("Sign in to NoteStuff to create and share reminders. Reminders are unavailable in the demo.");return}
+    if(!isDemo&&!userId)return;
     showReminders(true);
   };
   const reminderLink=!journalOnly&&<button type="button" onClick={openReminders} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={18}/>Reminders</button>;
@@ -708,7 +708,7 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {!isDemo&&userId&&!journalOnly&&<Reminders key={userId} uid={userId} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
+            {(isDemo||userId)&&!journalOnly&&<Reminders key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
             {isDemo?<button onClick={()=>setTour(true)} className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">Demo tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{user}</div>}
           </div>
