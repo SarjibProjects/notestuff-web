@@ -10,8 +10,8 @@ type Item={shared_by:string|null,id:string,title:string,due_at:string,priority:"
 const rank={High:0,Medium:1,Low:2};
 const field="rounded-xl border border-zinc-400/50 px-3 py-2 bg-white dark:bg-zinc-900 min-w-0";
 const primary="rounded-xl bg-indigo-600 text-white font-semibold px-4 py-3";
-export default function Reminders({uid,visible}:{uid:string,visible:boolean}){
- const [items,set]=useState<Item[]>([]), [open,show]=useState(false), [error,warn]=useState("");
+export default function Reminders({uid,visible,open,show}:{uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
+ const [items,set]=useState<Item[]>([]), [error,warn]=useState("");
  const [now,tick]=useState(0), [busy,wait]=useState(false);
  const [contacts,setContacts]=useState<Contact[]>([]);
  const version=useRef(0);

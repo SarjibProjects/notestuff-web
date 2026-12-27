@@ -1,6 +1,6 @@
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
-import { Folder, Ellipsis, Search, Tag, Clock, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { Bell, Folder, Ellipsis, Search, Tag, Clock, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -11,7 +11,8 @@ const parent = (path: string) => path.split("/").slice(0,-1).join("/");
 const leaf = (path: string) => path.split("/").pop();
 const inside = (item: string, path: string) => item === path || item.startsWith(path + "/");
 
-export default function Notebook({notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+export default function Notebook({onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+  onReminders?:()=>void;
   remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number};
   choose?:(kind:Category)=>void;kind?:Category|null;clear?:()=>void;
   notes: Note[]; open: (n: Note) => void; create: (folder: string, active: Category|null) => void;
@@ -92,6 +93,7 @@ export default function Notebook({notes, open, create, tag, loading,kind=null,cl
       <button onClick={()=>{clear?.();setLocal(null);go("");search("");}}>My Notes</button>
       {kind&&<><ChevronRight size={14}/><TypeChip kind={kind}/></>}
       <span className="text-slate-500 dark:text-slate-400 text-xs">{shown.length} {shown.length===1?"note":"notes"}</span>
+      {onReminders&&<button type="button" onClick={onReminders} className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
       {path && path.split("/").map((part,i,all)=><button key={i} className="flex items-center gap-1" onClick={()=>{go(all.slice(0,i+1).join("/"));search("");}}><ChevronRight size={14}/>{part}</button>)}
       {here && !q && <><button disabled={busy} className="text-indigo-500 ml-auto" onClick={()=>folder(path)}>Rename</button>
       {!children.length && !shown.length && !loading && <button disabled={busy} onClick={()=>{

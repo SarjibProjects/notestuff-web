@@ -25,7 +25,7 @@ import Friends from "@/components/Friends";
 import {products,noteLink,type Product} from "@/lib/products";
 
 const Canvas=dynamic(()=>import("@/components/Canvas"),{ssr:false,loading:()=> <p className="p-4">Opening canvas…</p>});
-import { Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
+import { Bell, Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
 import Reminders from "./Reminders";
 import {supabase,isDemo,recoveryRedirect} from "@/lib/supabase";
 
@@ -511,6 +511,8 @@ export default function Workspace({product}:{product:Product}) {
   useBack(settings,()=>showSettings(false),15);
   const [inboxOpen,showInbox]=useState(false);
   useBack(inboxOpen,()=>showInbox(false),16);
+  const [remindersOpen,showReminders]=useState(false);
+  useBack(remindersOpen,()=>showReminders(false),17);
   useBack(menuOpen,()=>setMenuOpen(false),12);
   useBack(creatingFolder!==null,()=>pickTemplate(null),15);
   useBack(space==="social"&&!!openComments,()=>setOpenComments(null),4);
@@ -601,6 +603,12 @@ export default function Workspace({product}:{product:Product}) {
     setSpace("notes");setMenuOpen(false);setCurrentNoteId(note.id);
     setSaveTitle(note.title||"Untitled");setView("canvas");setTargetFolder("");
   };
+  const openReminders=()=>{
+    setMenuOpen(false);
+    if(isDemo||!userId){alert("Sign in to NoteStuff to create and share reminders. Reminders are unavailable in the demo.");return}
+    showReminders(true);
+  };
+  const reminderLink=!journalOnly&&<button type="button" onClick={openReminders} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={18}/>Reminders</button>;
   const libraryTree=<NoteTree key="notes" notes={notes} active={space==="notes"} current={currentNoteId}
     browse={kind=>go(()=>{chooseCategory(kind);setSpace("notes");setMenuOpen(false);setView("notes");void loadNotesList()})}
     open={note=>go(()=>openLibraryNote(note))}/>;
@@ -638,6 +646,7 @@ export default function Workspace({product}:{product:Product}) {
           <span className={"font-bold text-lg "+(journalOnly?"text-orange-600":"text-indigo-600")}>{brand.name}</span>
         </div>
         <nav className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
+          {reminderLink}
           {spaces.map((s) => {
             if(s.id==="notes")return libraryTree;
             const Icon = s.icon;
@@ -699,7 +708,7 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {!isDemo&&userId&&space==="notes"&&<Reminders key={userId} uid={userId} visible={view==="notes"}/>}
+            {!isDemo&&userId&&!journalOnly&&<Reminders key={userId} uid={userId} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
             {isDemo?<button onClick={()=>setTour(true)} className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">Demo tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{user}</div>}
           </div>
@@ -717,7 +726,8 @@ export default function Workspace({product}:{product:Product}) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
                 {profileButton}
-                {spaces.map((s) => {
+                {reminderLink}
+          {spaces.map((s) => {
                   if(s.id==="notes")return libraryTree;
             const Icon = s.icon;
                   return (
@@ -741,7 +751,7 @@ export default function Workspace({product}:{product:Product}) {
           {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
           {creatingFolder!==null && <TemplatePicker close={()=>pickTemplate(null)} create={handleNewNote}/>}
           {space === "notes" && view === "notes" && (
-            <Notebook remove={deleteNote} library={libraryState} key={categoryFilter||"home"} kind={categoryFilter} choose={chooseCategory} clear={()=>chooseCategory(null)} notes={notes} loading={notesLoading} tag={addTagToNote}
+            <Notebook onReminders={openReminders} remove={deleteNote} library={libraryState} key={categoryFilter||"home"} kind={categoryFilter} choose={chooseCategory} clear={()=>chooseCategory(null)} notes={notes} loading={notesLoading} tag={addTagToNote}
               create={(folder,active)=>{
                 if(!active){pickTemplate(folder);return}
                 const kind=active==="Freeform"?"Blank":active;
@@ -959,6 +969,7 @@ export default function Workspace({product}:{product:Product}) {
 
         {/* Mobile Bottom Navigation */}
         {!notesOnly&&<nav className="md:hidden group-data-[keyboard=true]/shell:hidden flex items-center justify-around border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shrink-0">
+          
           {spaces.map((s) => {
             const Icon = s.icon;
             const active = space === s.id;
