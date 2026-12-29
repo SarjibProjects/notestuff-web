@@ -1,6 +1,7 @@
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
-import { Bell, Folder, Ellipsis, Search, Tag, Clock, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import styles from "./Notebook.module.css";
+import { Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -69,30 +70,52 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
     if (old) {
       for (const [id,p] of Object.entries(folders)) if (inside(p,old)) folders[id] = next + p.slice(old.length);
     } else folders[crypto.randomUUID()] = next;
-    void persist({...tree, folders}, next);
+    if(kind)clear?.();setMode("notes");setLocal(null);void persist({...tree, folders}, next);
     search("");
   }
   const q = query.toLowerCase().trim();
   const location = (n: Note) => tree.folders[tree.locations[n.id]] || "";
   const [local,setLocal]=useState<Category|null>(null);
-  const home=!kind&&!path&&!q;
-  const active=kind||local;
-  const shown = notes.filter(n => (!active||category(n)===active)&&(q ? [n.title,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q) : kind || !path || location(n)===path));
+  const [list,setList]=useState(false);
+  const [mode,setMode]=useState<"notes"|"favorites"|"folders">("notes");
+  const [stars,setStars]=useState<string[]>(()=>{
+    try{return JSON.parse(localStorage.getItem("ns-stars")||"[]")}catch{return []}
+  });
+  function toggle(id:string){
+    const next=stars.includes(id)?stars.filter(x=>x!==id):[...stars,id];
+    setStars(next);
+    try{localStorage.setItem("ns-stars",JSON.stringify(next))}catch{}
+  }
+  useBack(mode!=="notes",()=>setMode("notes"),4);
+  function reset(next:typeof mode){
+    if(kind&&next==="notes")clear?.();
+    setLocal(null);search("");go("");setMode(next);
+  }
+  const active=mode==="notes"?(kind||local):null;
+  useBack(!!local,()=>setLocal(null),3);
+  const shown = notes.filter(n => (mode!=="favorites"||stars.includes(n.id))&&(!active||category(n)===active)&&(q ? [n.title,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q) : active || !path || location(n)===path));
   if (az) shown.sort((a,b) => (a.title||"").localeCompare(b.title||""));
-  const children = kind?[]:paths.filter(p => q ? p.toLowerCase().includes(q) : parent(p) === path);
+  const children = active||mode==="favorites"?[]:paths.filter(p => q ? p.toLowerCase().includes(q) : parent(p) === path);
   const action = "rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 shadow-sm px-3 py-2.5 text-sm font-medium inline-flex gap-2 items-center disabled:opacity-50";
   const restored = useRef(false);
   const here = Object.keys(tree.folders).find(k => tree.folders[k] === path);
-  return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className="h-full overflow-auto p-4 sm:p-6 space-y-5 bg-gradient-to-br from-indigo-50/70 via-slate-50 to-sky-50/60 dark:from-zinc-950 dark:via-zinc-950 dark:to-indigo-950/40">
-    <div className="flex gap-2 flex-wrap">
-      <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 basis-full sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>
+  return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
+    <div className="flex gap-2 items-center">
+      <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>
+      <button aria-label="Change layout" className="p-2" onClick={()=>setList(!list)}>{list?<LayoutGrid/>:<List/>}</button>
+    </div>
+    <div className="flex items-center justify-between flex-wrap gap-2">
+      <h1 className={styles.title}>{mode==="favorites"?"Favorites":mode==="folders"?"Folders":"My notes"}</h1>
+      <div className={styles.tools}>
       <button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az ? "A–Z" : "Recent"}</button>
-      {!kind&&<button className={action} disabled={busy} onClick={()=>folder()}><FolderPlus size={18}/> Folder</button>}
+      {!active&&<button className={action} disabled={busy} onClick={()=>folder()}><FolderPlus size={18}/> Folder</button>}
       <button className={action+" ml-auto bg-indigo-600 hover:bg-indigo-700 text-white"} onClick={()=>create(here || "",active)}><Plus size={18}/> New note</button>
     </div>
+    </div>
     <nav className="flex gap-2 flex-wrap items-center text-sm">
-      <button onClick={()=>{clear?.();setLocal(null);go("");search("");}}>My Notes</button>
-      {kind&&<><ChevronRight size={14}/><TypeChip kind={kind}/></>}
+      <button onClick={()=>reset("notes")}>My Notes</button>
+      <button className="hidden md:flex" onClick={()=>reset("favorites")}>Favorites</button>
+      {kind&&mode==="notes"&&<><ChevronRight size={14}/><TypeChip kind={kind}/></>}
       <span className="text-slate-500 dark:text-slate-400 text-xs">{shown.length} {shown.length===1?"note":"notes"}</span>
       {onReminders&&<button type="button" onClick={onReminders} className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
       {path && path.split("/").map((part,i,all)=><button key={i} className="flex items-center gap-1" onClick={()=>{go(all.slice(0,i+1).join("/"));search("");}}><ChevronRight size={14}/>{part}</button>)}
@@ -102,36 +125,31 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       }}>Remove empty folder</button>}</>}
     </nav>
     {error && <p role="alert" className="text-red-500">{error}</p>}
-    {home&&!active&&<div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-      {categories.map(k=>{
-        const [Icon,color,background]=paint[k];
-        const count=notes.filter(n=>category(n)===k).length;
-        return <button key={k} onClick={()=>choose?choose(k):setLocal(k)} className="group rounded-2xl shadow-sm ring-1 ring-black/5 p-4 sm:p-6 text-left transition hover:-translate-y-0.5 hover:shadow-md" style={{color,background}}>
-          <span className="flex items-center justify-between mb-6"><span className="p-3 bg-white/80 rounded-2xl"><Icon size={24}/></span><ChevronRight size={18}/></span>
-          <span className="block font-semibold sm:text-lg">{k}</span>
-          <span className="text-sm opacity-80">{loading?"…":count+" "+(count===1?"note":"notes")}</span>
-        </button>
-      })}
-    </div>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-      {children.map(p=><button key={p} className="flex items-center gap-3 rounded-2xl p-4 text-left bg-amber-50 text-amber-900 ring-1 ring-amber-200" onClick={()=>{go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>)}
-      {(!home||active)&&shown.map(n=>{
+    <div className={styles.filters}>
+      <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null);setMode("notes")}}>All</button>
+      {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{setMode("notes");if(choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
+    </div>
+    <div className={styles.grid+(list?" "+styles.list:"")}>
+      {children.map(p=><button key={p} className="flex items-center gap-3 rounded-2xl p-4 text-left bg-amber-50 text-amber-900 ring-1 ring-amber-200" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>)}
+      {mode!=="folders"&&shown.map(n=>{
         const type=category(n),[,color,background]=paint[type];
-        return <article key={n.id} className="relative min-w-0 rounded-2xl bg-white dark:bg-zinc-900 ring-1 ring-slate-200/70 dark:ring-zinc-800 shadow-sm hover:shadow-md transition-shadow flex flex-col">
-          <div className="rounded-t-2xl px-4 pt-4 pb-2 flex items-center justify-between" style={{backgroundImage:"linear-gradient(140deg,"+color+"12,transparent)"}}>
-            <TypeChip kind={type}/>
-            <button className="relative z-10 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800" aria-label={"Options for "+n.title} aria-expanded={menu===n.id} onClick={()=>options(menu===n.id?null:n.id)}><Ellipsis size={18}/></button>
+        const [Icon]=paint[type], star=stars.includes(n.id);
+        const paper=type==="Meeting notes"||n.first==="sticky"?"linear-gradient(-45deg,#efcf62 16px,#fff1b2 17px)":type==="Freeform"&&n.first==="text"?"#f7ecde":type==="Flowchart"?"#fde5de":background;
+        return <article key={n.id} className={styles.card} style={{background:paper}}>
+          <div className="flex items-center">
+            <span className={styles.label} style={{color}}><Icon size={16}/>{type}</span>
+            <button className="p-2" aria-label={"Favorite "+n.title} aria-pressed={star} onClick={()=>toggle(n.id)}><Star size={17} fill={star?"#ffbf44":"none"}/></button>
+            <button className="py-2 px-1" aria-label={"Options for "+n.title} aria-expanded={menu===n.id} onClick={()=>options(menu===n.id?null:n.id)}><Ellipsis size={18}/></button>
           </div>
-          <button onClick={()=>open(n)} className="text-left mx-4 mb-2 font-semibold text-lg tracking-tight truncate after:absolute after:inset-0 after:rounded-2xl" title={n.title}>{n.title||"Untitled"}</button>
-          <div className="flex flex-wrap items-center text-xs gap-1.5 px-4 pb-4">
-            {onNoteReminder&&<button type="button" onClick={()=>onNoteReminder(n)} className="relative z-10 inline-flex gap-1 items-center rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 px-2.5 py-2 font-medium"><Bell size={14}/>Add reminder{counts?.[n.id]?" · "+counts[n.id]+" pending":""}</button>}
-            {userTags(n).map(t=><span key={t} style={{color,background}} className="truncate rounded-md px-2 py-1">#{t}</span>)}
-            <button className="relative z-10 flex gap-1 items-center px-1 py-1 text-slate-500 dark:text-slate-400 hover:text-indigo-500" onClick={()=>{const t=prompt("Add tag");if(t)tag(n.id,t);}}><Tag size={12}/> Add tag</button>
+          <button onClick={()=>open(n)} className={styles.open}>{n.title||"Untitled"}</button>
+          <div className={styles.preview}><Preview note={n}/></div>
+          <div className="flex flex-wrap gap-1 text-xs items-center mt-auto">
+            <Folder size={13}/><span className="truncate flex-1">{location(n)||"My Notes"}</span>
+            {onNoteReminder&&<button className="p-2 flex gap-1" aria-label="Add reminder" onClick={()=>onNoteReminder(n)}><Bell size={15}/>{counts?.[n.id]||""}</button>}
+            <button aria-label="Add tag" className="py-2 px-1" onClick={()=>{const t=prompt("Add tag");if(t?.trim())tag(n.id,t.trim())}}><Tag size={14}/></button>
           </div>
-          <div className="mt-auto mx-4 py-3 border-t border-slate-100 dark:border-zinc-800 flex gap-2 items-center text-xs text-slate-500 dark:text-slate-400">
-            <Clock size={13} className="shrink-0"/><time className="shrink-0" title={new Date(n.updated_at).toLocaleString()}>{new Date(n.updated_at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</time>
-            <Folder size={13} className="ml-auto shrink-0"/><span className="truncate">{location(n)||"My Notes"}</span>
-          </div>
+          {userTags(n).length>0&&<footer className="truncate text-xs">{userTags(n).map(t=>"#"+t).join(" ")}</footer>}
+          {menu===n.id&&<time className="text-xs">{new Date(n.updated_at).toLocaleString()}</time>}
           {menu===n.id&&<>{onNoteReminder&&<button className="relative z-10 p-3 text-sm text-left" onClick={()=>{options(null);onNoteReminder(n)}}>Add reminder</button>}<label className="relative z-10 p-3 text-xs border-t border-slate-100 dark:border-zinc-800">Move to
           <select disabled={busy} value={tree.locations[n.id] || ""} className="block w-full mt-1 rounded-lg p-2 bg-slate-100 dark:bg-zinc-800" onChange={e=>{
             const locations={...tree.locations};
@@ -141,6 +159,39 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
         </label><button className="relative z-10 py-3 text-sm font-medium text-red-600" onClick={()=>{options(null);remove?.(n)}}>Delete note</button></>}
       </article>})}
     </div>
-    {loading || busy && !error ? <p>Loading…</p> : !home && !shown.length && !children.length && <p>{q ? "No matches." : "No notes here yet."}</p>}
+    {loading || busy && !error ? <p>Loading…</p> : (mode==="folders"||!shown.length) && !children.length && <p>{q ? "No matches." : "No notes here yet."}</p>}
+    <div className={styles.dock}>
+      <button aria-pressed={mode==="notes"} onClick={()=>reset("notes")}><NotebookPen/>Notes</button>
+      <button aria-pressed={mode==="favorites"} onClick={()=>reset("favorites")}><Star/>Favorites</button>
+      <button aria-label="New note" onClick={()=>create(here||"",active)}><Plus size={28}/></button>
+      <button onClick={onReminders}><Bell/>Reminders</button>
+      <button aria-pressed={mode==="folders"} onClick={()=>reset("folders")}><Folder/>Folders</button>
+    </div>
   </section>;
+}
+
+type Row={text?:string}[];
+function Preview({note:n}:{note:Note&{row0?:Row;row1?:Row;row2?:Row;row3?:Row;excerpt?:string;body?:string;diagram?:string;stroke0?:number[];stroke1?:number[];stroke2?:number[]}}){
+  const kind=category(n);
+  const rows=[n.row0,n.row1,n.row2,n.row3].filter((r):r is Row=>Array.isArray(r));
+  if(kind==="Checklist"){
+    const tasks=rows.slice(1).filter(r=>r[1]?.text?.trim());
+    const done=tasks.filter(r=>r[0]?.text==="✓").length;
+    return tasks.length?<>{tasks.map((r,i)=><div key={i} className="truncate leading-6">{r[0]?.text==="✓"?<s>☑ {r[1].text}</s>:"☐ "+r[1].text}</div>)}<progress aria-label="Visible tasks complete" max={tasks.length} value={done}/><small className="block">{done}/{tasks.length} shown complete</small></>:<p>☐ {n.caption||"Checklist"}</p>
+  }
+  if(rows.length)return <table><tbody>{rows.map((row,i)=><tr key={i}>{row.slice(0,3).map((cell,j)=><td key={j}>{cell?.text||" "}</td>)}</tr>)}</tbody></table>;
+  const lines=[n.stroke0,n.stroke1,n.stroke2].filter((a):a is number[]=>Array.isArray(a)&&a.length>=4&&a.every(Number.isFinite)).map(a=>a.slice(0,4000));
+  if(lines.length){
+    const x=lines.flat().filter((_,i)=>i%2===0),y=lines.flat().filter((_,i)=>i%2===1);
+    const l=Math.min(...x)-6,t=Math.min(...y)-6;
+    return <svg aria-label="Sketch preview" viewBox={[l,t,Math.max(...x)-l+6,Math.max(...y)-t+6].join(" ")}>{lines.map((a,i)=><polyline key={i} points={a.join(" ")} fill="none" stroke="#6446aa" strokeWidth="2" vectorEffect="non-scaling-stroke"/>)}</svg>
+  }
+  if(n.diagram){
+    const labels=Array.from(n.diagram.slice(0,1200).matchAll(/[({\[]+([^\]})]+)[\]})]+/g),m=>m[1]).slice(0,3);
+    if(labels.length>1 && !n.diagram.includes("|") && n.diagram.split("-->").length===labels.length)return <svg viewBox="0 0 150 114">{labels.map((label,i)=><g key={i} transform={"translate(0 "+i*41+")"}><rect x="4" y="1" width="142" height="28" rx="9" fill="#ffffff99" stroke="#76525a"/><text x="75" y="19" textAnchor="middle" fontSize="11">{label.slice(0,21)}</text>{i<labels.length-1&&<path d="M75 29v12m-4-5 4 5 4-5" stroke="#76525a" fill="none"/>}</g>)}</svg>
+  }
+  if(n.diagram)return <pre className="text-xs whitespace-pre-wrap">{n.diagram.slice(0,240)}</pre>;
+  if(n.body||n.excerpt)return <p>{(n.body||n.excerpt)?.slice(0,200)}</p>;
+  const [Icon,color]=paint[kind];
+  return <div className="h-full p-6" style={{color}}><Icon strokeWidth={1.2}/></div>
 }

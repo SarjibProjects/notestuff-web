@@ -763,7 +763,7 @@ export default function Workspace({product}:{product:Product}) {
 
         {/* Content area */}
         <main ref={main} onScrollCapture={e=>{if(e.target===main.current?.firstElementChild)offsets.current[keyOf(route)]=(e.target as HTMLElement).scrollTop}} className="flex-1 min-h-0 overflow-hidden relative">
-          {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
+          {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-28 md:bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
           {creatingFolder!==null && <TemplatePicker close={()=>pickTemplate(null)} create={handleNewNote}/>}
           {space === "notes" && view === "notes" && (
             <Notebook onNoteReminder={remindNote} counts={noteCounts} onReminders={openReminders} remove={deleteNote} library={libraryState} key={categoryFilter||"home"} kind={categoryFilter} choose={chooseCategory} clear={()=>chooseCategory(null)} notes={notes} loading={notesLoading} tag={addTagToNote}

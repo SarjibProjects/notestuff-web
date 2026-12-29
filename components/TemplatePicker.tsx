@@ -1,6 +1,7 @@
 "use client";
 import {useState,useRef,useEffect} from "react";
 
+import {paint} from "./NoteTree";
 import {supabase} from "@/lib/supabase";
 type Personal={name:string;kind:"mermaid"|"flowchart";source:string;notes:string;tools:string};
 import {build,basic,choices,type Spec,type Kind,type Seed} from "../lib/templates";
@@ -19,12 +20,12 @@ export default function TemplatePicker({close,create}:{close:()=>void;create:(ti
   const [across,layout]=useState(false);
   const patch=(i:number,p:Partial<Spec>)=>set(prev=>prev.map((t,j)=>i===j?{...t,...p}:t));
   const field="rounded-lg border bg-transparent px-2 py-2 min-w-0";
-  return <dialog ref={dialog} onCancel={close} aria-label="New note" className="m-auto w-[min(94vw,32rem)] rounded-2xl bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white backdrop:bg-black/40">
+  return <dialog ref={dialog} onCancel={close} aria-label="New note" className="mx-auto mt-auto mb-0 w-full max-w-lg rounded-t-3xl sm:my-auto sm:rounded-2xl bg-white text-zinc-900 dark:bg-zinc-900 dark:text-white backdrop:bg-black/40">
     <form className="flex flex-col max-h-[88dvh] text-sm" onSubmit={e=>{e.preventDefault();create(title.trim()||(kind==="Blank"?"Untitled Note":kind),build(kind,tables,across))}}>
       <h2 className="px-5 pt-4 text-lg font-semibold">New note</h2>
       <div className="p-5 space-y-4 overflow-y-auto">
         <input className={field+" w-full"} aria-label="Note title" placeholder="Note title (optional)" value={title} onChange={e=>rename(e.target.value)}/>
-        <div className="grid grid-cols-2 gap-2">{choices.map(k=><button type="button" key={k} aria-pressed={k===kind} onClick={()=>choose(k)} className={field+(k===kind?" border-indigo-500 text-indigo-600 dark:text-indigo-300 font-semibold":"")}>{k}</button>)}</div>
+        <div className="grid grid-cols-2 gap-2">{choices.map(k=>{const [Icon,color,background]=paint[k==="Blank"?"Freeform":k];return <button style={{color,background,outline:k===kind?"2px solid "+color:"none"}} type="button" key={k} aria-pressed={k===kind} onClick={()=>choose(k)} className={field+(k===kind?" border-indigo-500 text-indigo-600 dark:text-indigo-300 font-semibold":"")}><span className="flex gap-2 items-center text-left"><Icon size={19}/>{k}</span></button>})}</div>
         {error&&<p role="status">{error}</p>}
         {personal.length>0&&<section><strong>My templates</strong>
         {personal.map(t=><div key={t.name} className="flex gap-2 items-center mt-2">
