@@ -173,6 +173,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
 type Row={text?:string}[];
 function Preview({note:n}:{note:Note&{row0?:Row;row1?:Row;row2?:Row;row3?:Row;excerpt?:string;body?:string;diagram?:string;stroke0?:number[];stroke1?:number[];stroke2?:number[]}}){
   const kind=category(n);
+  if(n.diagram||kind==="Mermaid"||kind==="Flowchart")return <DiagramThumbnail source={n.diagram||""} kind={kind}/>;
   const rows=[n.row0,n.row1,n.row2,n.row3].filter((r):r is Row=>Array.isArray(r));
   if(kind==="Checklist"){
     const tasks=rows.slice(1).filter(r=>r[1]?.text?.trim());
@@ -186,12 +187,70 @@ function Preview({note:n}:{note:Note&{row0?:Row;row1?:Row;row2?:Row;row3?:Row;ex
     const l=Math.min(...x)-6,t=Math.min(...y)-6;
     return <svg aria-label="Sketch preview" viewBox={[l,t,Math.max(...x)-l+6,Math.max(...y)-t+6].join(" ")}>{lines.map((a,i)=><polyline key={i} points={a.join(" ")} fill="none" stroke="#6446aa" strokeWidth="2" vectorEffect="non-scaling-stroke"/>)}</svg>
   }
-  if(n.diagram){
-    const labels=Array.from(n.diagram.slice(0,1200).matchAll(/[({\[]+([^\]})]+)[\]})]+/g),m=>m[1]).slice(0,3);
-    if(labels.length>1 && !n.diagram.includes("|") && n.diagram.split("-->").length===labels.length)return <svg viewBox="0 0 150 114">{labels.map((label,i)=><g key={i} transform={"translate(0 "+i*41+")"}><rect x="4" y="1" width="142" height="28" rx="9" fill="#ffffff99" stroke="#76525a"/><text x="75" y="19" textAnchor="middle" fontSize="11">{label.slice(0,21)}</text>{i<labels.length-1&&<path d="M75 29v12m-4-5 4 5 4-5" stroke="#76525a" fill="none"/>}</g>)}</svg>
-  }
-  if(n.diagram)return <pre className="text-xs whitespace-pre-wrap">{n.diagram.slice(0,240)}</pre>;
   if(n.body||n.excerpt)return <p>{(n.body||n.excerpt)?.slice(0,200)}</p>;
   const [Icon,color]=paint[kind];
   return <div className="h-full p-6" style={{color}}><Icon strokeWidth={1.2}/></div>
+}
+type Renderer = {
+  initialize:(config:object)=>void;
+  render:(id:string,source:string)=>Promise<{svg:string}>;
+};
+let engine:Promise<Renderer>|undefined;
+let serial=0;
+function loadRenderer(){
+  if(!engine)engine=new Promise<Renderer>((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="/diagrams/mermaid.min.js";
+    script.onload=()=>{
+      try{
+        const api=(window as unknown as {mermaid:Renderer}).mermaid;
+        api.initialize({startOnLoad:false,securityLevel:"strict",theme:"base",
+          themeVariables:{primaryColor:"#eeedff",primaryTextColor:"#20204a",primaryBorderColor:"#6457c6",lineColor:"#596689",secondaryColor:"#ddf6ec",tertiaryColor:"#fff5dc",fontFamily:"Arial, sans-serif"},
+          htmlLabels:false,flowchart:{htmlLabels:false},suppressErrorRendering:true,maxEdges:300,maxTextSize:20000});
+        resolve(api);
+      }catch(error){reject(error)}
+    };
+    script.onerror=()=>{engine=undefined;reject(new Error("Renderer unavailable"))};
+    document.head.appendChild(script);
+  });
+  return engine;
+}
+
+function DiagramThumbnail({source,kind}:{source:string;kind:Category}){
+  const host=useRef<HTMLDivElement>(null);
+  const [picture,setPicture]=useState<{source:string;url:string}>();
+  const [Icon,color]=paint[kind];
+  useEffect(()=>{
+    const element=host.current;
+    if(!element||!source.trim()||source.length>20000||source.split("\n").length>450)return;
+    if(/(^\s*(---|click\s|%%\{)|<\s*\/?[a-z]|javascript:|@\{[^}]*img\s*:)/im.test(source.replaceAll("<<choice>>","")))return;
+    let disposed=false;
+    async function draw(){
+      try{
+        const api=await loadRenderer();
+        if(disposed)return;
+        const {svg}=await api.render("libraryDiagram"+(++serial),source);
+        if(disposed)return;
+        const root=new DOMParser().parseFromString(svg,"image/svg+xml").documentElement;
+        if(root.localName!=="svg")return;
+        root.removeAttribute("style");
+        root.setAttribute("width","100%");
+        root.setAttribute("height","100%");
+        root.setAttribute("preserveAspectRatio","xMidYMid meet");
+        const url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(root));
+        setPicture({source,url});
+      }catch{/* Keep the type icon for incomplete diagrams. */}
+    }
+    if(!window.IntersectionObserver){void draw();return ()=>{disposed=true}}
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void draw()}
+    },{rootMargin:"150px"});
+    observer.observe(element);
+    return ()=>{disposed=true;observer.disconnect()};
+  },[source]);
+  return <div ref={host} className="h-full w-full grid place-items-center" style={{color}}>
+    {picture?.source===source?
+      <div role="img" aria-label={kind+" diagram preview"} className="h-full w-full bg-contain bg-center bg-no-repeat" style={{backgroundImage:'url("'+picture.url+'")'}}/>:
+      <div className="h-full p-6"><Icon strokeWidth={1.2}/></div>}
+  </div>
 }
