@@ -222,7 +222,7 @@ export default function Postcard({active,template,note="",image,mood,weather,dat
 
 type Day={mood:string;template:string;note:string;image:string|null};
 type LinkedNote={id:string;title:string};
-export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteHref}:{noteHref?:(id:string)=>string;notes?:LinkedNote[];openNote?:(id:string)=>void;saveDay:()=>void;value:Day;update:(patch:Partial<Day>,save?:boolean)=>void;date:string;shared:boolean}){
+export function Studio({header,value,update,date,shared,saveDay,notes=[],openNote,noteHref}:{header:(saveButton:React.ReactNode)=>React.ReactNode;noteHref?:(id:string)=>string;notes?:LinkedNote[];openNote?:(id:string)=>void;saveDay:()=>void;value:Day;update:(patch:Partial<Day>,save?:boolean)=>void;date:string;shared:boolean}){
  const {mood,template,image}=value;
  const d=unpack(image);
  const change=(data:Extras,save=true)=>update({image:pack(data)},save);
@@ -270,10 +270,9 @@ export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteH
  const feelings=[["Sad",Frown],["Neutral",Meh],["Happy",Smile],["Angry",Angry]] as const;
  const tools=[["Photos",Images],["Design",Palette],["Music",Music],["Stickers",Sticker],["Details",SlidersHorizontal]] as const;
  return <div className="space-y-3 text-sm">
-  <div className="flex items-center justify-between">
-   <span className="font-semibold">How are you feeling?</span>
-   <button type="button" onMouseDown={e=>e.preventDefault()} disabled={busy} className="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white bg-indigo-600 shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50" onClick={saveDay}><Save size={16}/>Save day</button>
-  </div>
+  {header(<button type="button" onMouseDown={e=>e.preventDefault()} disabled={busy} aria-label="Save day" className="ml-auto shrink-0 inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white bg-indigo-600 shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50" onClick={saveDay}><Save size={16}/>Save</button>)}
+  <Postcard {...value} date={date} change={change} onEdit={note=>update({note},false)} onSave={()=>update({})}/>
+  <h3 className="font-semibold">How are you feeling?</h3>
   <div role="group" aria-label="Mood" className="grid grid-cols-5 gap-1">
    {feelings.map(([label,Icon],i)=>{
     const id=label.toLowerCase(),active=mood===id;
@@ -287,7 +286,7 @@ export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteH
    </button>
   </div>
   {more&&<div className="grid grid-cols-3 gap-1 rounded-xl border p-2">{extras.map(label=><button key={label} aria-pressed={label===other} className={"rounded-lg text-xs py-2 "+(other===label?selected:"hover:bg-indigo-500/10")} onClick={()=>{update({mood:label.toLowerCase()});showMore(false)}}><span className="flex flex-col items-center gap-1"><MoodSticker mood={label}/>{label}</span></button>)}</div>}
-  <Postcard {...value} date={date} change={change} onEdit={note=>update({note},false)} onSave={()=>update({})}/>
+
   <div className="flex gap-2 flex-wrap">
    <button type="button" className="flex-1 rounded-xl bg-indigo-600 text-white px-3 py-2.5 font-medium" onClick={()=>startExtra("add")}>+ Add update</button>
    <button type="button" className="flex-1 rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 px-3 py-2.5 font-medium" onClick={()=>startExtra(panel==="notes"?"":"notes")}>Attach note</button>

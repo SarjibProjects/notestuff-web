@@ -7,10 +7,9 @@
  background:var(--surface);border:1px solid var(--line);border-radius:19px;
  box-shadow:0 3px 10px #25265204;min-width:0;padding:16px;
 }
-.date,.date span,.feedHead,.feedHead button,.remove,.author,.reactions,.reactions button {display:flex;align-items:center;gap:8px}
+.date,.feedHead,.feedHead button,.remove,.author,.reactions,.reactions button {display:flex;align-items:center;gap:8px}
 .date {color:var(--accent);padding-bottom:12px;margin-bottom:10px;border-bottom:1px solid var(--line)}
 .date h2 {color:inherit;font-size:16px;font-weight:650;letter-spacing:-.4px}
-.date span {margin-left:auto;border-radius:30px;font-size:12px;font-weight:600;background:var(--soft);padding:6px 10px;gap:5px}
 .notice {font-size:12px;line-height:1.5;color:var(--muted);margin:7px 0}
 .entry [aria-label="Mood"] {margin:6px 0}
 .entry [aria-label="Customize postcard"] {background:var(--soft);border-radius:12px;padding:4px}
@@ -59,7 +58,6 @@
  .network>section>button {font-size:12px;padding:8px;gap:4px}
  .network>section>button>svg:last-child {display:none}
  .date h2 {font-size:14px}
- .date span {font-size:11px;padding:5px 8px}
  .entry [aria-label="Customize postcard"] button {font-size:10px}
 }
 @media(prefers-color-scheme:dark){

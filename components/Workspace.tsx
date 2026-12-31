@@ -789,7 +789,8 @@ export default function Workspace({product}:{product:Product}) {
                 void go(()=>{showReminders(false);openLibraryNote(note)})
               }} key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
-            {isDemo?<button onClick={()=>setTour(true)} className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">Demo tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{browsing?null:user}</div>}
+            {isDemo?<button onClick={()=>setTour(true)} aria-label="Demo tour" className="shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-950 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200"><span className="max-[379px]:hidden">Demo </span>tour ↗</button>:<div className="hidden lg:block max-w-28 truncate text-sm text-zinc-500">{browsing?null:user}</div>}
+            {space==="myday"&&dayReady&&<span className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200" title={shareToSocial?"Friends see saved changes and mood updates":"Only you can see this day"}>{shareToSocial?<Users size={14}/>:<LockKeyhole size={14}/>}{shareToSocial?"Friends":"Private"}</span>}
           </div>
         </header>
 
@@ -857,16 +858,18 @@ export default function Workspace({product}:{product:Product}) {
             <div className={daily.page}>
               <div className={daily.layout}>
                 <section className={daily.entry}>
-                  <div ref={dayTop} className={daily.date}>
+                  <div ref={dayTop}/>
+                  {!dayReady&&dayStatus&&<div role="status">{dayStatus}</div>}
+                  {snack>0 && <div role="status" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] rounded-full shadow-xl bg-zinc-950 text-white text-sm py-3 px-5 whitespace-nowrap"><span className="text-emerald-300 mr-2">✓</span>Day saved</div>}
+                  {clearing?<p>Clearing day…</p>:dayReady?<Studio header={saveButton=><>
+                  <div className={daily.date}>
                     <DayIcon size={18}/>
                     <h2>{dayDate===today?"Today":""}{dayDate===today?" · ":""}{dayDate&&new Date(dayDate+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</h2>
-                    {dayReady&&<span>{shareToSocial?<Users size={14}/>:<LockKeyhole size={14}/>}{shareToSocial?"Friends":"Private"}</span>}
+                    {saveButton}
                   </div>
                   {dayReady&&dayDate!==today&&<button className="text-sm text-indigo-500 mb-2" onClick={()=>void loadMyDay()}>Back to today</button>}
                   {dayStatus&&<div className="text-xs mb-2" role="status">{dayStatus}</div>}
-                  {dayReady&&shareToSocial&&<p className={daily.notice}>Friends see saved changes and mood updates. Attached notes stay private.</p>}
-                  {snack>0 && <div role="status" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] rounded-full shadow-xl bg-zinc-950 text-white text-sm py-3 px-5 whitespace-nowrap"><span className="text-emerald-300 mr-2">✓</span>Day saved</div>}
-                  {clearing?<p>Clearing day…</p>:dayReady?<Studio notes={notes} noteHref={journalOnly?id=>noteLink(isDemo?"/myday/demo":"/myday",id):undefined} openNote={id=>{
+                  </>} notes={notes} noteHref={journalOnly?id=>noteLink(isDemo?"/myday/demo":"/myday",id):undefined} openNote={id=>{
                     const note=notes.find(n=>n.id===id);
                     if(note&&!journalOnly)void go(()=>openLibraryNote(note));
                   }} key={dayDate} saveDay={()=>void saveMyDay({},true)} date={dayDate} shared={shareToSocial}
@@ -902,7 +905,7 @@ export default function Workspace({product}:{product:Product}) {
                   </div>
 
                 <div className={daily.notice}>
-                 {shareToSocial?<><p className="text-amber-700 dark:text-amber-300">Restored versions are shared too. Turn sharing off before making private edits.</p>
+                 {shareToSocial?<><p className="text-amber-700 dark:text-amber-300">Friends see saved changes, mood updates and restored versions. Turn sharing off before making private edits.</p>
                  <button className="font-semibold text-indigo-500 py-2" disabled={publishing||!dayReady} onClick={()=>void confirmShare()}>Sync now</button></>:
                  "Only you can see this day. Sharing includes your photos and location."}
                 </div>
