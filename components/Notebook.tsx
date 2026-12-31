@@ -158,17 +158,17 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
   const sortButton=<button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>;
   return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{scroller.current=el;if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
     {searchHost&&createPortal(<label className={styles.search}><Search size={17}/><input type="search" aria-label="Search library" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>,searchHost)}
-    <div className="flex md:hidden gap-2 items-center">
+    <div className={styles.mobileSearch+" flex md:hidden gap-2 items-center"}>
       <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" aria-label="Search notes, tags and folders" placeholder="Search notes…" value={query} onChange={e=>search(e.target.value)}/></label>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Favorites" aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={20}/></button>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Folders" aria-pressed={mode==="folders"} onClick={()=>reset(mode==="folders"?"notes":"folders")}><Folder size={20}/></button>
-      <button aria-label="Change layout" className="p-2" onClick={()=>setList(!list)}>{list?<LayoutGrid/>:<List/>}</button>
+      {showFolders&&!children.length&&<button title={path?"New subfolder":"New folder"} aria-label={path?"New subfolder":"New folder"} disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={19}/></button>}
     </div>
-    <div className="flex items-center justify-between gap-2">
+    <div className={(!path&&mode==="notes"?"hidden md:flex":"flex")+" items-center justify-between gap-2"}>
       <h1 className={styles.title+" min-w-0 truncate"} title={current}>{current}</h1>
       <div className={styles.tools}>
 
-        {sortButton}
+        {mode==="folders"&&<div className="md:hidden">{sortButton}</div>}
         {searchHost&&showFolders&&<div className="hidden md:block">{newFolder}</div>}
         <button className={action} disabled={busy} onClick={()=>create(here||"",active)}><Plus size={18}/> New note</button>
       </div>
@@ -178,16 +178,16 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
       <button onClick={()=>navigate("")}>My Notes</button>
       {path.split("/").map((part,i,all)=><button key={i} aria-current={i===all.length-1?"page":undefined} onClick={()=>navigate(all.slice(0,i+1).join("/"))}><ChevronRight size={14}/>{part}</button>)}
     </nav>}
-    <div className={(here||kind||mode!=="notes"?"flex":"hidden")+" gap-3 items-center text-sm flex-wrap"}>
+    <div className={(here?"flex":kind||mode!=="notes"?"hidden md:flex":"hidden")+" gap-3 items-center text-sm flex-wrap"}>
       {(kind||mode!=="notes")&&<button onClick={()=>reset("notes")}>My Notes</button>}
       {kind&&<TypeChip kind={kind}/>}
       {here&&<><button disabled={busy} className="text-indigo-700 dark:text-indigo-300" onClick={()=>{fail("");editFolder(path)}}>Rename or move</button>
       <button disabled={busy} className="text-red-700 dark:text-red-300" onClick={()=>deleteFolder(path)}>Delete folder</button></>}
     </div>
-    {showFolders&&<section aria-label="Folders" className={"space-y-3 "+(!children.length&&editing===null?"md:hidden":"")}>
+    {showFolders&&<section aria-label="Folders" className={"space-y-3 "+(!children.length&&editing===null?"hidden":"")}>
       <div className={styles.sectionHead}>
         <h2>{path?"Subfolders":"Folders"} <small>{children.length}</small></h2>
-        <div className="md:hidden">{newFolder}</div>
+        {children.length>0&&<div className="md:hidden">{newFolder}</div>}
       </div>
       {editing!==null&&<form key={editing} className={styles.folderForm} onSubmit={e=>{e.preventDefault();void saveFolder(new FormData(e.currentTarget))}}>
         <label>Folder name<input name="folderName" autoFocus required maxLength={60} defaultValue={leaf(editing)} placeholder="Folder name"/></label>
@@ -214,15 +214,19 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
     </section>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
     {mode!=="folders"&&<>
-    {showFolders&&<hr className={"border-zinc-200 dark:border-zinc-800 "+(!children.length?"md:hidden":"")}/>}
+    {showFolders&&children.length>0&&<hr className="border-zinc-200 dark:border-zinc-800"/>}
     <div className={styles.sectionHead}><h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2>
+      <div className={styles.mobileView+" md:hidden flex items-center gap-1"}>
+        {sortButton}
+        <button aria-label="Change layout" title={list?"Grid view":"List view"} onClick={()=>setList(!list)}>{list?<LayoutGrid size={18}/>:<List size={19}/>}</button>
+      </div>
       <div className={styles.views}>
         <button aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={15}/>Favorites</button>
         {sortButton}
         <button title={list?"Grid view":"List view"} aria-label="Change desktop layout" onClick={()=>setList(!list)}>{list?<LayoutGrid size={17}/>:<List size={17}/>}</button>
       </div>
     </div>
-    <div className={styles.filters}>
+    <div className={styles.filters} ref={el=>{const chip=el?.querySelector<HTMLElement>('[aria-pressed="true"]');if(el&&chip&&el.dataset.active!==String(active)){el.dataset.active=String(active);const left=chip.offsetLeft-el.offsetLeft;el.scrollLeft=left+chip.offsetWidth<=el.clientWidth?0:left-12}}}>
       <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null)}}>All</button>
       {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{if(mode==="notes"&&choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
     </div>
@@ -236,7 +240,7 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
           if(anchor)options({id:n.id,anchor});
         })} className={styles.card} style={{"--paper":paper,"--ink":color} as React.CSSProperties}>
           <div className="flex items-center">
-            <span className={styles.label} style={{color}}><Icon size={16}/>{type}</span>
+            <span className={styles.label} style={{color}}><Icon size={16}/><span className="truncate">{type}</span></span>
             <button className="p-2" aria-label={"Favorite "+n.title} aria-pressed={star} onClick={()=>toggle(n.id)}><Star size={17} fill={star?"#ffbf44":"none"}/></button>
             <button className="py-2 px-1" aria-label={"Options for "+n.title} aria-haspopup="dialog" aria-expanded={menu?.id===n.id} onClick={e=>options({id:n.id,anchor:e.currentTarget})}><Ellipsis size={18}/></button>
           </div>

@@ -668,19 +668,19 @@ export default function Workspace({product}:{product:Product}) {
       if(next==="notes"){chooseCategory(null);void loadNotesList()}
     });
   }
-  const tabStyle="relative flex flex-col items-center justify-center gap-1 min-h-12 text-[11px] font-medium aria-pressed:text-orange-700 dark:aria-pressed:text-orange-300";
+  const tabStyle="relative flex flex-col items-center justify-center gap-1 min-h-12 text-[11px] font-medium aria-pressed:text-indigo-700 dark:aria-pressed:text-indigo-300 aria-pressed:font-semibold";
   const mobileNav=<nav aria-label="Main navigation" className={(remindersOpen?"fixed bottom-0 inset-x-0 z-10 ":"shrink-0 ")+
     "md:hidden grid grid-cols-5 items-center border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"}>
     <button className={tabStyle} aria-pressed={!remindersOpen&&space==="notes"} onClick={()=>switchTab("notes")}><NotebookPen size={22}/>Notes</button>
     <button className={tabStyle} aria-pressed={remindersOpen} onClick={openReminders}><Bell size={22}/>Reminder</button>
-    <button aria-label="New note" className="justify-self-center grid place-items-center size-12 bg-[#eb5933] text-white rounded-full" onClick={()=>{
+    <button aria-label="New note" className="justify-self-center grid place-items-center size-12 bg-indigo-600 shadow-md shadow-indigo-500/25 text-white rounded-2xl" onClick={()=>{
       showReminders(false);
       if(space==="notes"&&view==="notes"&&!remindersOpen&&mobileLibrary.current)mobileLibrary.current.add();
       else pickTemplate("");
     }}><Plus size={28}/></button>
     <button className={tabStyle} aria-pressed={!remindersOpen&&space==="myday"} onClick={()=>switchTab("myday")}><Sun size={22}/>My Day</button>
     <button className={tabStyle} aria-pressed={!remindersOpen&&space==="social"} onClick={()=>switchTab("social")}><Users size={22}/>Social
-      {inbox.unread>0&&<span aria-label={inbox.unread+" unread mood updates"} className="absolute right-1 top-0 bg-indigo-600 text-white rounded-full px-1.5">{inbox.unread}</span>}
+      {inbox.unread>0&&<span aria-label={inbox.unread+" unread mood updates"} className="absolute left-[calc(50%+7px)] top-0 bg-indigo-600 text-white rounded-full px-1.5">{inbox.unread}</span>}
     </button>
   </nav>;
 
@@ -748,7 +748,7 @@ export default function Workspace({product}:{product:Product}) {
               <Menu size={20} />
             </button>
             {isLoggedIn && (
-              <button aria-label="Back" onClick={()=>void back()} className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              <button aria-label="Back" onClick={()=>void back()} className={(browsing&&!categoryFilter&&!trail.current.length?"hidden md:block ":"")+"p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800"}>
                 <ArrowLeft size={18} />
               </button>
             )}
@@ -767,7 +767,7 @@ export default function Workspace({product}:{product:Product}) {
                   placeholder="Note name"
                 />
               ) : (
-                <h1 className="font-semibold truncate">
+                <h1 className={browsing?"text-xl font-bold tracking-tight truncate":"font-semibold truncate"}>
                   {space === "notes" ? "My Notes" : space === "myday" ? "My Day" : "Social"}
                 </h1>
               )}
