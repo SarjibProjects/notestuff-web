@@ -4,7 +4,7 @@ export const tracks=[
  ["Clear Lines","Quiet Drive"],["First Dance","Rose Window"],["Fast Lane","Pulse"],["After Rain","Old Letters"]
 ].flatMap((pair,i)=>pair.map((name,j)=>({name,mood:moods[i],id:i*2+j})));
 export type Sticker={icon:string;x:number;y:number};
-export type Extras={noteIds?:string[];updates?:{time:string;text:string}[];colors?:Record<string,string>;photos:string[];stickers:Sticker[];song:number|null;signature:string;place:string;weather:string};
+export type Extras={noteIds?:string[];updates?:{time:string;text:string;image?:string}[];colors?:Record<string,string>;photos:string[];stickers:Sticker[];song:number|null;signature:string;place:string;weather:string};
 export const emptyDay=():Extras=>({photos:[],stickers:[],song:null,signature:"",place:"",weather:""});
 export function unpack(raw?:string|null):Extras{
  const blank=emptyDay();
@@ -18,7 +18,7 @@ export function unpack(raw?:string|null):Extras{
     if(/^[a-z]+$/.test(key)&&typeof val==="string"&&/^#[0-9a-f]{6}$/i.test(val))colors[key]=val;
   }
   const noteIds:string[]=Array.isArray(d.noteIds)?d.noteIds.filter((v:unknown)=>typeof v==="string"):[];
-  const updates:Array<{time:string;text:string}>=Array.isArray(d.updates)?d.updates.filter((v:any)=>v&&typeof v.time==="string"&&typeof v.text==="string"):[];
+  const updates:Array<{time:string;text:string;image?:string}>=Array.isArray(d.updates)?d.updates.filter((v:any)=>v&&typeof v.time==="string"&&typeof v.text==="string").map((v:any)=>({time:v.time,text:v.text,...(typeof v.image==="string"&&/^data:image\/jpeg;base64,/.test(v.image)&&v.image.length<165000?{image:v.image}:{})})):[];
   return {...(noteIds.length?{noteIds}:{}),...(updates.length?{updates}:{}),...(Object.keys(colors).length?{colors}:{}),photos:Array.isArray(d.photos)?d.photos.filter((p:unknown)=>str(p).match(/^(https?:\/\/|data:image\/)/i)).slice(0,8):[],
     stickers:Array.isArray(d.stickers)?d.stickers.filter((s:Sticker)=>s&&typeof s.icon==="string"&&Number.isFinite(s.x)&&Number.isFinite(s.y)).slice(0,12):[],
     signature:str(d.signature),place:str(d.place),weather:str(d.weather),song:Number.isInteger(d.song)&&tracks[d.song]?d.song:null};
@@ -55,7 +55,10 @@ export function historyOf(raw:string|null):Version[]{
  return (data.versions||[]).map((v:Version&{media?:number[]})=>{
   const {media,...fields}=v;
   const photos=(media||[]).map(i=>i<data.photos.length?data.photos[i]:data.archive[i-data.photos.length]);
-  return {...fields,image_url:pack({...unpack(v.image_url),photos})};
+  const body=unpack(v.image_url);
+  const refs=(v as {updateRefs?:number[]}).updateRefs;
+  body.updates?.forEach((u,j)=>{const i=refs?.[j];if(i!==undefined&&i>=0)u.image=i<data.photos.length?data.photos[i]:data.archive[i-data.photos.length]});
+  return {...fields,image_url:pack({...body,photos})};
  });
 }
 export function archiveDay(old:Version|null,next:Version):string|null{
@@ -68,7 +71,12 @@ export function archiveDay(old:Version|null,next:Version):string|null{
  const versions=[snapshot,...prior].map(v=>{
   const {photos,...rest}=unpack(v.image_url);
   const media=photos.map(src=>{const i=pool.indexOf(src);return i>=0?i:pool.push(src)-1});
-  return {...v,media,image_url:pack({...rest,photos:[]})};
+  const updateRefs=rest.updates?.map(u=>{
+   const src=u.image;if(!src)return -1;
+   delete u.image;
+   const i=pool.indexOf(src);return i>=0?i:pool.push(src)-1;
+  });
+  return {...v,media,updateRefs,image_url:pack({...rest,photos:[]})};
  });
  return "day:1:"+JSON.stringify({...current,versions,archive:pool.slice(current.photos.length)});
 }
@@ -80,5 +88,5 @@ export function publicMedia(raw:string|null){
 }
 export function hasPublicContent(note:string,raw:string|null){
  const d=unpack(raw);
- return !!(note.trim()||d.updates?.some(u=>u.text.trim())||d.photos.length||d.song!==null||d.stickers.length||d.signature.trim()||d.place.trim()||d.weather.trim());
+ return !!(note.trim()||d.updates?.some(u=>u.text.trim()||u.image)||d.photos.length||d.song!==null||d.stickers.length||d.signature.trim()||d.place.trim()||d.weather.trim());
 }
