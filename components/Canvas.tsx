@@ -1,4 +1,8 @@
 "use client";
+import drawer from "./NoteDrawer.module.css";
+import {PanelLeftOpen,PanelLeftClose} from "lucide-react";
+import PaperEditor,{PaperTools} from "./PaperEditor";
+import type {PaperNote} from "../lib/templates";
 import {Calculator as CalculatorIcon} from "lucide-react";
 import DiagramEditor from "./DiagramEditor";
 import type {DiagramNote} from "../lib/templates";
@@ -78,7 +82,7 @@ function enclosedRuns(pixels:Uint8ClampedArray,w:number,h:number,x:number,y:numb
   return runs;
 }
 
-type CanvasObject = DiagramNote
+type CanvasObject = DiagramNote | PaperNote
   | { id: string; type: "rect"; x: number; y: number; width: number; height: number; diagram?:Diagram; spans?:number[]; fill: string }
   | { id: string; type: "circle"; x: number; y: number; radius: number; fill: string }
   | { id: string; type: "oval"; x: number; y: number; radiusX: number; radiusY: number; fill: string }
@@ -239,8 +243,10 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
 
   const [mounted, setMounted] = useState(false);
   const [size, setSize] = useState({ width: 800, height: 500 });
-  const [moreActions,setMoreActions]=useState(false);
-  useBack(moreActions,()=>setMoreActions(false),6);
+  const [diagramPanel,setDiagramPanel]=useState<HTMLDivElement|null>(null);
+  const [drawerOpen,setDrawerOpen]=useState(false);
+  function collapse(){setDrawerOpen(false);setShowShapes(false)}
+  useBack(drawerOpen,collapse,6);
   const [showShapes, setShowShapes] = useState(false);
 
   const [templateTag]=useState(()=>seed?autoTag(seed):undefined);
@@ -1197,6 +1203,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
   });
 
   const first=objects[0];
+  const paper=first?.type==="paper"?first:null;
   const studio=first?.type==="mermaid"||first?.type==="flowchart"?first:null;
   const tasks=objects.length===1&&first?.type==="table"&&first.cols===2&&first.cells[0]?.[0]?.checkbox?first:null;
   const kind=(templateTag||savedKind||autoTag(objects)).replace("notestuff:type:","");
@@ -1212,7 +1219,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     return ()=>{clearInterval(timer);window.removeEventListener("focus",refresh)};
   },[kind]);
   const free=!tasks&&(!kind||kind==="Freeform");
-  const allowed=studio?[]:free?null:tasks?[]:kind==="Meeting notes"?["select","text","heading","bullet","sticky"]:["select","table"];
+  const allowed=studio||paper?[]:free?null:tasks?[]:kind==="Meeting notes"?["select","text","heading","bullet","sticky"]:["select","table"];
   const context=tool==="select"?objects.find(o=>o.id===selectedId)?.type||"":tool;
   const ink=["brush","pencil","freehand","line","arrow","doubleArrow","curve"].includes(context);
   const stroke=ink||["text","heading","bullet"].includes(context);
@@ -1445,7 +1452,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
   if(currentNoteId&&!authorized)return <div role="status" className="p-6 text-sm">{joinError||"Checking note access…"}</div>;
 
   return (
-    <div data-note-editor className="flex flex-col h-full min-h-0 overflow-clip min-w-0 overscroll-contain [&_input:focus]:outline-blue-500 [&_textarea:not([data-inline-editor]):focus]:outline-blue-500">
+    <div data-note-editor className="relative flex flex-col h-full min-h-0 overflow-clip min-w-0 overscroll-contain [&_input:focus]:outline-blue-500 [&_textarea:not([data-inline-editor]):focus]:outline-blue-500">
       <style>{`@media (pointer:coarse){[class~="group/shell"]:has([data-note-editor]) :is(input,textarea,select):not([data-inline-editor]){font-size:16px!important}}`}</style>
       {dateCell && canEdit && <ExpenseCalendar value={dateCell.value} close={()=>pickDate(null)} choose={day=>{
         const {id,r,c}=dateCell;
@@ -1465,75 +1472,26 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
       </div>}
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
-      <div className="relative z-10 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 p-1.5 border-b border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm shrink-0 lg:flex lg:flex-wrap">
-        <div role="toolbar" aria-label={tasks?"Checklist actions":free?"Drawing tools":"Note tools"} className="min-w-0 flex gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [&>*]:shrink-0 [&_button]:min-w-10 [&_button]:min-h-10 lg:flex-wrap">
-          <button type="button" title="Calculator" aria-label="Calculator" onClick={openCalculator} className="rounded-lg p-2 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"><CalculatorIcon size={20}/></button>
-          {[
-            { id: "text" as Tool, icon: Type, label: "Text" },
-            { id: "heading" as Tool, icon: Heading, label: "Heading" },
-            { id: "bullet" as Tool, icon: List, label: "Bullet" },
-            { id: "eraser" as Tool, icon: Eraser, label: "Erase ink and lines" },
-            { id: "select" as Tool, icon: MousePointer2, label: "Select" },
-            { id: "table" as Tool, icon: Table, label: "Table" },
-            { id: "sticky" as Tool, icon: StickyNote, label: "Sticky Note" },
-            {id:"bucket" as Tool, icon:PaintBucket,label:"Fill color"},
-          ].filter(({id})=>!allowed||allowed.includes(id)).map(({ id, icon: Icon, label }) => (
-            <button
-              key={id}
-              disabled={!canEdit && id!=="select"}
-              title={label}
-              onPointerDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
-              onMouseDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
-              onClick={() => {
-                if(id==="bullet"&&textEditRef.current){changeList(textEditRef.current,false);return}
 
-                if(id==="sticky"){
-                  const box=containerRef.current;
-                  setShowShapes(false);
-                  transformerRef.current?.nodes([]);
-                  createStickyAt({x:(box?.scrollLeft||0)+Math.max(104,size.width/2),y:(box?.scrollTop||0)+80});
-                  return;
-                }
-                if (id === "table") {
-                  setTool(showTableDropdown ? "select" : "table");
-                } else setTool(id);
-                setSelectedId(null);
-                transformerRef.current?.nodes([]);
-                setShowShapes(false);
-              }}
-              className={`p-2 rounded-lg transition ${tool === id ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
-            >
-              <Icon size={18} />
-            </button>
-          ))}
-          <button aria-label="Undo" title="Undo" disabled={!canEdit || historyIndex<=0} onClick={undo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Undo2 size={21} strokeWidth={2.4}/></button>
-          <button aria-label="Redo" title="Redo" disabled={!canEdit || historyIndex>=history.length-1} onClick={redo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Redo2 size={21} strokeWidth={2.4}/></button>
-          {["text","heading","bullet"].includes(tool) && <span className="self-center text-xs">{tool==="bullet"?"Tap a note or text":"Tap canvas to type"}</span>}
-          {free&&<>          <div className="relative" >
-            <button
-              title="Shapes"
-              onClick={() => {setTool("select"); setShowShapes(s => !s);}}
-              className={`p-2 rounded-lg transition ${Object.hasOwn(diagrams,tool)||["rect","circle","oval","triangle","line","arrow","curve","doubleArrow"].includes(tool) ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
-            >
-              <Shapes size={18} />
-            </button>
-
-          </div>
-
-          <button title="Image" onClick={() => fileInputRef.current?.click()} className="p-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">
-            <ImageIcon size={18} />
+      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 p-1.5 bg-white dark:bg-zinc-900 text-sm">
+        <button type="button" aria-expanded={drawerOpen} aria-controls="note-tools" onClick={()=>drawerOpen?collapse():setDrawerOpen(true)}
+          className="flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold px-3 min-h-11">
+          {drawerOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}Tools
+        </button>
+        <span className="flex-1 truncate capitalize text-zinc-600 dark:text-zinc-300">{selectedTable?"Table selected":tool==="select"?kind:tool}</span>
+          <button title="Save" disabled={!canEdit||savingNow} onClick={()=>quickSave(false)} aria-label="Save note" className="p-2.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
+            <Save size={18} />
           </button>
-          <button title="Brush" onClick={() => { setTool("brush"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "brush" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
-            <Brush size={18} />
-          </button>
-          <button title="Pencil" onClick={() => { setTool("pencil"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "pencil" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
-            <Pencil size={18} />
-          </button></>}
-        </div>
-
+      </div>
+      {drawerOpen&&<>
+        <button aria-label="Close tools" className="absolute z-30 inset-x-0 top-14 bottom-0 bg-black/25" onClick={collapse}/>
+        <aside id="note-tools" aria-label="Note tools" className={drawer.panel} onKeyDown={e=>{if(e.key==="Escape")collapse()}}>
+          <header><strong>{kind} tools</strong><button aria-label="Collapse tools" onClick={collapse}><PanelLeftClose size={19}/></button></header>
+          {paper&&canEdit&&<><h3>Notebook style</h3>
+          <PaperTools page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
         {canEdit && selectedTable && (
-          <div className="col-span-2 order-last flex items-center gap-1 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
-            <button className="text-sm px-2" onClick={()=>editCaption(selectedTable)}>Edit title</button>
+          <div className={drawer.table}><h3>Table</h3>
+            <button className="text-sm px-2" onClick={()=>{collapse();editCaption(selectedTable)}}>Edit title</button>
             <select aria-label="Toggle column total" className="max-w-36 text-xs p-1 bg-transparent" value="" onChange={e=>{
               const col=Number(e.target.value);
               updateTable(selectedTable.id,t=>({...t,cells:t.cells.map((row,i)=>i?row:row.map((c,j)=>j===col?{...c,sum:!c.sum}:c))}));
@@ -1547,8 +1505,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
             <button onClick={() => removeCol(selectedTable.id)} className="px-2 py-1 text-xs rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800">− Col</button>
           </div>
         )}
-
-        {canEdit&&!tasks&&(stroke||fill||ink)&&<div className="col-span-2 row-start-2 flex items-center overflow-x-auto [&>*]:shrink-0 px-2 py-1 gap-2 lg:gap-3">
+        {canEdit&&!tasks&&(stroke||fill||ink)&&<div className={drawer.style}><h3>Appearance</h3>
           {stroke&&          <label className="flex items-center gap-1 text-xs">
             Color
             <input
@@ -1596,33 +1553,94 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
             <span className="w-5">{strokeWidth}</span>
           </label>}
         </div>}
+          {studio&&canEdit&&<div ref={setDiagramPanel}/>}
+          {!selectedTable&&canEdit&&objects.some(o=>o.type==="table")&&!tasks&&<p className="mt-3 text-xs">Select a table on the page to edit its rows, columns and totals here.</p>}
+          <h3>Edit & calculate</h3>
+          <div className={drawer.grid}>
+          <button aria-label="Undo" title="Undo" disabled={!canEdit || historyIndex<=0} onClick={undo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Undo2 size={21} strokeWidth={2.4}/>Undo</button>
+          <button aria-label="Redo" title="Redo" disabled={!canEdit || historyIndex>=history.length-1} onClick={redo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Redo2 size={21} strokeWidth={2.4}/>Redo</button>
+          <button type="button" title="Calculator" aria-label="Calculator" onClick={()=>{collapse();openCalculator()}} className="rounded-lg p-2 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"><CalculatorIcon size={20}/>Calculator</button>
+          </div>
+          {(free||!!allowed?.length)&&<><h3>Content</h3>
+          <div className={drawer.grid}>
+          {[
+            { id: "text" as Tool, icon: Type, label: "Text" },
+            { id: "heading" as Tool, icon: Heading, label: "Heading" },
+            { id: "bullet" as Tool, icon: List, label: "Bullet" },
+            { id: "eraser" as Tool, icon: Eraser, label: "Eraser" },
+            { id: "select" as Tool, icon: MousePointer2, label: "Select" },
+            { id: "table" as Tool, icon: Table, label: "Table" },
+            { id: "sticky" as Tool, icon: StickyNote, label: "Sticky Note" },
+            {id:"bucket" as Tool, icon:PaintBucket,label:"Fill color"},
+          ].filter(({id})=>!allowed||allowed.includes(id)).map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              disabled={!canEdit && id!=="select"}
+              title={label}
+              onPointerDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
+              onMouseDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
+              onClick={() => {
+                collapse();
+                if(id==="bullet"&&textEditRef.current){changeList(textEditRef.current,false);return}
 
-        <div className="row-start-1 col-start-2 flex items-center gap-1 pl-1 border-l border-zinc-200 dark:border-zinc-700 lg:ml-auto">
-          <button title="Save" disabled={!canEdit||savingNow} onClick={()=>quickSave(false)} aria-label="Save note" className="p-2.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
-            <Save size={18} />
+                if(id==="sticky"){
+                  const box=containerRef.current;
+                  setShowShapes(false);
+                  transformerRef.current?.nodes([]);
+                  createStickyAt({x:(box?.scrollLeft||0)+Math.max(104,size.width/2),y:(box?.scrollTop||0)+80});
+                  return;
+                }
+                if (id === "table") {
+                  setTool(showTableDropdown ? "select" : "table");
+                } else setTool(id);
+                setSelectedId(null);
+                transformerRef.current?.nodes([]);
+                setShowShapes(false);
+              }}
+              className={`p-2 rounded-lg transition ${tool === id ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
+            >
+              <Icon size={18} />{label}
+            </button>
+          ))}
+          </div></>}
+          {free&&<><h3>Drawing & media</h3><div className={drawer.grid}>
+            <button
+              title="Shapes"
+              onClick={() => {setTool("select"); setShowShapes(s => !s);}}
+              className={`p-2 rounded-lg transition ${Object.hasOwn(diagrams,tool)||["rect","circle","oval","triangle","line","arrow","curve","doubleArrow"].includes(tool) ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
+            >
+              <Shapes size={18} />Shapes
+            </button>
+          <button title="Image" onClick={() => {collapse();fileInputRef.current?.click()}} className="p-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">
+            <ImageIcon size={18} />Image
           </button>
-          <button title="Save as new" aria-label="Save as new" disabled={savingNow||!!currentNoteId&&!authorized} onClick={()=>quickSave(true)} className="p-2.5 rounded-lg text-indigo-700 bg-indigo-50 dark:bg-indigo-950 dark:text-indigo-200"><SaveAll size={18}/></button>
-          <button className="p-2 lg:hidden text-lg" aria-label="More note actions" aria-expanded={moreActions} onClick={()=>setMoreActions(!moreActions)}>•••</button>
-        </div>
-        <div className={(moreActions?"flex":"hidden")+" col-span-2 order-last overflow-x-auto [&>*]:shrink-0 gap-2 justify-around lg:flex"}>
-          <button disabled={!authorized||access!=="owner"} title="Invite" onClick={() => {setLinkGrant(null);setShowInvite(true)}} className="p-2 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300">
-            <Users size={18} /><span className="text-xs lg:hidden">Invite</span>
+          <button title="Brush" onClick={() => { collapse();setTool("brush"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "brush" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
+            <Brush size={18} />Brush
           </button>
-
-          {!studio&&<><button title="Snapshot" onClick={takeSnapshot} className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300">
-            <Camera size={18} /><span className="text-xs lg:hidden">Snapshot</span>
-          </button>
-          <button disabled={!canEdit} title="Clear" onClick={()=>{if(tasks){if(confirm("Remove all checklist items?"))updateTable(tasks.id,t=>withTasks(t,[]))}else if(confirm("Clear the note canvas?"))clearCanvas()}} className="p-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300">
-            <Trash2 size={18} /><span className="text-xs lg:hidden">Clear</span>
-          </button></>}
-        </div>
-        {showShapes&&<div ref={shapesMenuRef} className="absolute z-40 top-full left-2 w-64 max-w-[95vw] max-h-[36dvh] overflow-auto grid grid-cols-6 gap-1 p-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl">
-        {shapeTools.map(s=><button key={s.id} aria-label={s.label} title={s.label} className="grid place-items-center h-9 rounded-lg bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 hover:bg-indigo-100" onClick={()=>selectShape(s.id)}>
+          <button title="Pencil" onClick={() => { collapse();setTool("pencil"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "pencil" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
+            <Pencil size={18} />Pencil
+          </button></div></>}
+        {showShapes&&<div ref={shapesMenuRef} className="mt-2 grid grid-cols-5 gap-1 p-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl">
+        {shapeTools.map(s=><button key={s.id} aria-label={s.label} title={s.label} className="grid place-items-center h-9 rounded-lg bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 hover:bg-indigo-100" onClick={()=>{collapse();selectShape(s.id)}}>
           <svg aria-hidden viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={shapePaths[s.id]}/></svg>
         </button>)}
         </div>}
-      </div>
+          <h3>File & sharing</h3>
+          <div className={drawer.grid} onClick={e=>{if((e.target as Element).closest("button"))collapse()}}>
+          <button title="Save as new" aria-label="Save as new" disabled={savingNow||!!currentNoteId&&!authorized} onClick={()=>quickSave(true)} className="p-2.5 rounded-lg text-indigo-700 bg-indigo-50 dark:bg-indigo-950 dark:text-indigo-200"><SaveAll size={18}/>Save as new</button>
+          <button disabled={!authorized||access!=="owner"} title="Invite" onClick={() => {setLinkGrant(null);setShowInvite(true)}} className="p-2 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300">
+            <Users size={18} /><span className="text-xs">Invite</span>
+          </button>
 
+          {!studio&&!paper&&<><button title="Snapshot" onClick={takeSnapshot} className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300">
+            <Camera size={18} /><span className="text-xs">Snapshot</span>
+          </button>
+          <button disabled={!canEdit} title="Clear" onClick={()=>{if(tasks){if(confirm("Remove all checklist items?"))updateTable(tasks.id,t=>withTasks(t,[]))}else if(confirm("Clear the note canvas?"))clearCanvas()}} className="p-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300">
+            <Trash2 size={18} /><span className="text-xs">Clear</span>
+          </button></>}
+        </div>
+        </aside>
+      </>}
       {["line","arrow","doubleArrow","curve"].includes(tool)&&<p className="text-xs py-1 text-center">Drag to draw or tap for a standard size</p>}
 
       {showTableDropdown&&<div className="max-h-[42%] overflow-y-auto [&_input]:text-base [&_textarea]:text-base p-3 border-b bg-white dark:bg-zinc-900 shrink-0">
@@ -1651,7 +1669,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
         </div></div>
       </div>}
       <div ref={splitRef} className="flex flex-1 min-h-0 flex-col">
-      <div ref={containerRef} className={"flex-1 min-h-0 min-w-0 relative overflow-auto overscroll-contain bg-white p-1 "+(studio?"pt-10 dark:bg-zinc-950":tasks?"dark:bg-zinc-950":"")}>
+      <div ref={containerRef} className={"flex-1 min-h-0 min-w-0 relative overflow-auto overscroll-contain bg-white p-1 "+(studio||paper?"pt-10 dark:bg-zinc-950":tasks?"dark:bg-zinc-950":"")}>
         {!canEdit && (
           <div className="absolute top-2 left-2 z-10 bg-amber-100 text-amber-800 text-xs px-2 py-1 rounded-full">Read-only</div>
         )}
@@ -1674,7 +1692,9 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
             onClick={()=>setObjects(prev=>prev.length?prev:build(title==="Mermaid"?"Mermaid":"Flowchart",[],false))}>
             Open {title} tools
           </button>}
-        {studio?<DiagramEditor key={studio.id} note={studio} editable={canEdit} change={(field,value)=>{
+        {paper?<PaperEditor key={paper.id} page={paper} editable={canEdit} change={patch=>{
+          if(canEdit)setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o));
+        }}/>:studio?<DiagramEditor panel={diagramPanel} collapse={collapse} key={studio.id} note={studio} editable={canEdit} change={(field,value)=>{
           if(!canEdit)return;
           setObjects(prev=>prev.map(item=>item.id===studio.id&&(item.type==="mermaid"||item.type==="flowchart")?{...item,[field]:value}:item));
         }}/>:tasks?<Checklist table={tasks} editable={canEdit} change={rows=>updateTable(tasks.id,t=>withTasks(t,rows))}/>:<Stage
@@ -1714,7 +1734,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
               ctx.fillStrokeShape(shape);
             }}/>:null)}
             {visible.map((obj) => {
-              if(obj.type==="mermaid"||obj.type==="flowchart")return null;
+              if(obj.type==="paper"||obj.type==="mermaid"||obj.type==="flowchart")return null;
               if(obj.type==="rect"&&(obj.spans||obj.id==="canvas-background"))return null;
               const common = { id: obj.id, dragDistance: 6, onTransformEnd: (e:Konva.KonvaEventObject<Event>)=>finishTransform(e.target), draggable: canEdit && tool === "select" && !resizing, onClick: () => handleSelect(obj.id), onTap: () => handleSelect(obj.id), onContextMenu: (e: any) => handleContextMenu(e, obj.id) };
               if(obj.type==="rect"&&obj.diagram&&diagrams[obj.diagram])return <Group key={obj.id} {...common} x={obj.x} y={obj.y}>

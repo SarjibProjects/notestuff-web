@@ -11,6 +11,7 @@ const examples={
 const byId=id=>document.getElementById(id);
 const source=byId('source'),notes=byId('notes'),example=byId('example');
 const graph=byId('graph'),sheet=byId('sheet'),statusLine=byId('message');
+let drawerMode=false;
 let current='',editable=false,timer,revision=0,zoom=1,serial=0,started=false;
 for(const name of Object.keys(examples))example.add(new Option(name,name));
 function send(data){
@@ -136,7 +137,7 @@ function toolbar(){
  renderKey=key;
  const bar=byId('palette');
  bar.replaceChildren();bar.hidden=!editable;
- byId('custom').hidden=!editable;
+ byId('custom').hidden=!editable||drawerMode;
  byId('tip').hidden=!editable||!active.includes('Flowchart');
  for(const name of new Set([...(active[0]==='Architecture'?['Service','Database','Connector']:[]),...active.flatMap(g=>groups[g])])){
   if(allowed&&!allowed.split(',').includes(name))continue;
@@ -145,7 +146,8 @@ function toolbar(){
   if(shapes.has(name))b.dataset.shape=name;
   b.onclick=()=>{if(b.dataset.shape&&byId('workspace').dataset.mode==='drag'&&scene?.nodes.size)arm(b);else insertTool(name)};bar.append(b);
  }
- bar.hidden=!editable||!bar.children.length;
+ bar.hidden=drawerMode||!editable||!bar.children.length;
+ if(drawerMode)send({kind:'palette',labels:Array.from(bar.children,b=>b.textContent)});
 }
 function put(value,label){
  if(!editable||value.length>20000)return;
@@ -223,6 +225,11 @@ byId('saveTemplate').onclick=()=>{
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 
 window.setDiagram=data=>{
+ if(data?.kind==='activate'&&data.id===current&&editable&&drawerMode){
+  const button=data.label==='custom'?byId('custom'):Array.from(byId('palette').children).find(b=>b.textContent===data.label);
+  button?.click();
+  return;
+ }
  if(data?.kind==='saved'&&data.id===current){
   byId('feedback').textContent=data.ok?'Saved to New note.':data.duplicate?'That name is taken. Choose another name.':'Could not save. Check your connection and try again.';
   if(data.ok)byId('templateName').value='';
@@ -230,6 +237,8 @@ window.setDiagram=data=>{
  }
  if(data?.kind!=='note'||typeof data.id!=='string')return;
  const initial=!started||data.id!==current;
+ if(initial||drawerMode!==!!data.drawer)renderKey=null;
+ drawerMode=!!data.drawer;
  current=data.id;editable=!!data.editable;started=true;
  source.readOnly=notes.readOnly=!editable;
  baseKind=data.type;allowed=typeof data.tools==='string'?data.tools:'';

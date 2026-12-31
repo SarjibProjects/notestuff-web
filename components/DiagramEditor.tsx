@@ -1,20 +1,24 @@
 "use client";
-import {useEffect,useRef} from "react";
+import {createPortal} from "react-dom";
+import drawer from "./NoteDrawer.module.css";
+import {useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import type {DiagramNote} from "../lib/templates";
 
 type Field="source"|"notes"|"tools";
 
-export default function DiagramEditor({note,editable,change}:{
+export default function DiagramEditor({note,editable,change,panel,collapse}:{
+ panel:HTMLDivElement|null;collapse:()=>void;
  note:DiagramNote;editable:boolean;change:(field:Field,value:string)=>void;
 }){
+ const [palette,setPalette]=useState<string[]>([]);
  const frame=useRef<HTMLIFrameElement>(null);
  const sent=useRef("");
  const latest=useRef({note,editable,change});
  function update(){
    const {note,editable}=latest.current;
    sent.current=JSON.stringify([note.id,note.source,note.notes,note.tools,editable]);
-   frame.current?.contentWindow?.postMessage({kind:"note",id:note.id,source:note.source,notes:note.notes,type:note.type,tools:note.tools,editable},"*");
+   frame.current?.contentWindow?.postMessage({kind:"note",id:note.id,source:note.source,notes:note.notes,drawer:true,type:note.type,tools:note.tools,editable},"*");
  }
  useEffect(()=>{
    latest.current={note,editable,change};
@@ -27,6 +31,10 @@ export default function DiagramEditor({note,editable,change}:{
      if(data?.kind==="ready"){update();return}
      const {note,editable,change}=latest.current;
      if(!editable||data?.id!==note.id)return;
+     if(data.kind==="palette"&&Array.isArray(data.labels)){
+       setPalette(data.labels.filter((s:unknown)=>typeof s==="string").slice(0,80));
+       return;
+     }
      if(data.kind==="saveTemplate"){
        const {name,source,notes,tools}=data;
        if(![name,source,notes,tools].every(v=>typeof v==="string"))return;
@@ -46,5 +54,15 @@ export default function DiagramEditor({note,editable,change}:{
    window.addEventListener("message",receive);
    return ()=>window.removeEventListener("message",receive);
  },[]);
- return <iframe title="Diagram studio" ref={frame} sandbox="allow-scripts" onLoad={update} src="/diagrams/index.html" className="block h-full min-h-[350px] w-full border-0"/>;
+ function activate(label:string){
+   frame.current?.contentWindow?.postMessage({kind:"activate",id:note.id,label},"*");
+   collapse();
+ }
+ return <>
+  {panel&&editable&&createPortal(<>
+    <h3>Diagram</h3>
+    <button className="w-full rounded-xl p-3 mb-2 text-sm bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" onClick={()=>activate("custom")}>Tools &amp; templates</button>
+    <div className={drawer.grid}>{palette.map(label=><button key={label} onClick={()=>activate(label)}>{label}</button>)}</div>
+  </>,panel)}
+  <iframe title="Diagram studio" ref={frame} sandbox="allow-scripts" onLoad={update} src="/diagrams/index.html" className="block h-full min-h-[350px] w-full border-0"/></>;
 }

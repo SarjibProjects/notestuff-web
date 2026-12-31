@@ -1,8 +1,9 @@
 import {useBack} from "../lib/useBack";
 import {useState} from "react";
-import {Network,Workflow,ChevronRight,FolderOpen,FileText,ListChecks,Table2,Wallet,Users,CalendarDays} from "lucide-react";
+import {NotebookPen,Network,Workflow,ChevronRight,FolderOpen,FileText,ListChecks,Table2,Wallet,Users,CalendarDays} from "lucide-react";
 import {categories,category,type Category,type Summary} from "../lib/noteKinds";
 export const paint={
+ "Text":[NotebookPen,"#995121","#fff0d8"],
  "Mermaid":[Network,"#4338ca","#e9e7ff"],
  "Flowchart":[Workflow,"#0e7490","#cffafe"],
  "Freeform":[FileText,"#4f46e5","#eeedff"],
