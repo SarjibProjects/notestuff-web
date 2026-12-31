@@ -21,7 +21,11 @@ export type Room = {
   };
 };
 export type Solo = Room & { stock: number[]; other: number[] };
-export function startSolo(kind: string): Solo {
+export function startSolo(
+  kind: string,
+  computerFirst = false,
+  fourPlayers = true,
+): Solo {
   const deck = Array.from({ length: 156 }, (_, i) => i);
   for (let i = 155; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -31,7 +35,7 @@ export function startSolo(kind: string): Solo {
     kind,
     id: "solo",
     username: "Computer",
-    seat: 0,
+    seat: kind === "Tic-tac-toe" && computerFirst ? 1 : 0,
     turn: 0,
     status: "playing",
     rev: 0,
@@ -40,7 +44,7 @@ export function startSolo(kind: string): Solo {
     stock: deck.slice(44),
     board: {
       moves: [],
-      pieces: Array(8).fill(-1),
+      pieces: Array(kind === "Ludo" && fourPlayers ? 16 : 8).fill(-1),
       drawn: false,
       left: 112,
       pile: [deck[42]],
@@ -106,29 +110,40 @@ function chessChoice(c: Chess) {
   }
   return choice;
 }
-function movable(p: number, die: number) {
-  return p === -1 ? die === 6 : p + die <= 57;
+// Each side starts 13 squares clockwise from the previous one.
+export function ludoIndex(side: number, steps: number) {
+  return (steps + side * 13) % 52;
 }
-function captures(p: number, q: number) {
+export function movable(p: number, die: number, finish = 56) {
+  return p < 0 ? die === 6 : p + die <= finish;
+}
+function captures(s: Solo, end: number, q: number, index: number) {
+  const players = s.board.pieces.length / 4,
+    opponent = Math.floor(index / 4);
   return (
-    p < 52 &&
-    ![0, 8].includes(p % 13) &&
+    opponent !== s.turn &&
+    end < 51 &&
     q >= 0 &&
-    q < 52 &&
-    (q + 26) % 52 === p
+    q < 51 &&
+    ![0, 8].includes(end % 13) &&
+    ludoIndex((s.turn * 4) / players, end) ===
+      ludoIndex((opponent * 4) / players, q)
   );
 }
 function ludo(s: Solo, arg: string) {
   const b = s.board,
-    start = 4 * s.turn;
+    start = 4 * s.turn,
+    next = (s.turn + 1) % (b.pieces.length / 4);
   if (!b.die) {
+    if (arg !== "roll") throw Error("Roll first");
     const roll = 1 + Math.floor(Math.random() * 6);
     b.last = roll;
     if (b.pieces.slice(start, start + 4).some((p) => movable(p, roll)))
       b.die = roll;
-    else s.turn = 1 - s.turn;
+    else s.turn = next;
     return;
   }
+  if (!/^[0-3]$/.test(arg)) throw Error("Choose a token.");
   const i = start + Number(arg),
     p = b.pieces[i],
     die = b.die;
@@ -137,10 +152,10 @@ function ludo(s: Solo, arg: string) {
   b.pieces[i] = end;
   delete b.die;
   b.pieces.forEach((q, j) => {
-    if (Math.floor(j / 4) !== s.turn && captures(end, q)) b.pieces[j] = -1;
+    if (captures(s, end, q, j)) b.pieces[j] = -1;
   });
-  if (b.pieces.slice(start, start + 4).every((x) => x === 57)) s.status = "won";
-  else if (die !== 6) s.turn = 1 - s.turn;
+  if (b.pieces.slice(start, start + 4).every((x) => x === 56)) s.status = "won";
+  else if (die !== 6) s.turn = next;
 }
 function wild(n: number, j: number) {
   return (
@@ -246,11 +261,8 @@ export function computerChoice(s: Solo) {
   const scores = b.pieces.slice(start, start + 4).map((p) => {
     if (!movable(p, die)) return -1;
     const end = p < 0 ? 0 : p + die;
-    if (
-      b.pieces.some((q, i) => Math.floor(i / 4) !== s.turn && captures(end, q))
-    )
-      return 100;
-    return end === 57 ? 90 : p === -1 ? 70 : end;
+    if (b.pieces.some((q, i) => captures(s, end, q, i))) return 100;
+    return end === 56 ? 90 : p === -1 ? 70 : end;
   });
   return String(scores.indexOf(Math.max(...scores)));
 }
