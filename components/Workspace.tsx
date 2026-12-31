@@ -565,13 +565,14 @@ export default function Workspace({product}:{product:Product}) {
     }finally{pendingBack.current=false}
   };
   useBrowserBack(isLoggedIn&&resolved,()=>void back());
-  const deleteNote=async(n:Summary)=>{
+  const deleteNote=async(n:Pick<Summary,"id"|"title">)=>{
     if(!userId||!await confirmAction('Permanently delete “'+(n.title||"Untitled")+'”? This cannot be undone.',"Delete note"))return;
     const {error,data}=await supabase.from("notes").delete().eq("user_id",userId).eq("id",n.id).select("id").single();
     if(error||!data){notifyUser(error?.message||"Note was not deleted.");return}
     trail.current=trail.current.filter(r=>!(r.space==="notes"&&r.view==="canvas"&&r.currentNoteId===n.id))
       .map(r=>r.currentNoteId===n.id?{...r,currentNoteId:null,view:"notes" as const}:r);
     if(currentNoteId===n.id){
+      setView("notes");
       setCurrentNoteId(null);setSaveTitle("Untitled Note");
       localStorage.removeItem("notestuff:note:"+userId);
       const url=new URL(location.href);url.searchParams.delete("note");history.replaceState(history.state,"",url);
@@ -800,7 +801,7 @@ export default function Workspace({product}:{product:Product}) {
           )}
 
           {resolved && space === "notes" && view === "canvas" && (
-            <Canvas openCalculator={()=>setCalculator(true)} openChat={!!currentNoteId&&chatAfterSave===currentNoteId} seed={seed} savedKind={notes.find(n=>n.id===currentNoteId)?.tags?.find(tag=>tag.startsWith("notestuff:type:"))}
+            <Canvas onDelete={currentNoteId?()=>deleteNote({id:currentNoteId,title:saveTitle}):undefined} openCalculator={()=>setCalculator(true)} openChat={!!currentNoteId&&chatAfterSave===currentNoteId} seed={seed} savedKind={notes.find(n=>n.id===currentNoteId)?.tags?.find(tag=>tag.startsWith("notestuff:type:"))}
               key={JSON.stringify([userId, currentNoteId, editorVersion])}
               userId={userId}
               currentNoteId={currentNoteId}

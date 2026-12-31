@@ -1,7 +1,7 @@
 "use client";
-import {askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
+import {showActions,askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
 import drawer from "./NoteDrawer.module.css";
-import {PanelLeftOpen,PanelLeftClose} from "lucide-react";
+import {ChevronDown,Ellipsis} from "lucide-react";
 import type {PaperSelection} from "./PaperField";
 import PaperEditor,{PaperTools} from "./PaperEditor";
 import type {PaperNote} from "../lib/templates";
@@ -235,7 +235,7 @@ function CanvasImage({ obj, common }: { obj: Extract<CanvasObject, { type: "imag
   return <KonvaImage {...common} x={obj.x} y={obj.y} width={obj.width} height={obj.height} image={image} />;
 }
 
-export default function Canvas({ openCalculator, openChat, seed, savedKind, userId, currentNoteId, title, displayName, onSaved, leave }: { openCalculator:()=>void; openChat?:boolean; seed?:Seed; savedKind?:string; userId?: string | null; currentNoteId?: string | null; title?: string; displayName?: string; onSaved?: () => void; leave?: { current: (() => Promise<boolean>) | null } }) {
+export default function Canvas({ onDelete, openCalculator, openChat, seed, savedKind, userId, currentNoteId, title, displayName, onSaved, leave }: { onDelete?:()=>Promise<void>; openCalculator:()=>void; openChat?:boolean; seed?:Seed; savedKind?:string; userId?: string | null; currentNoteId?: string | null; title?: string; displayName?: string; onSaved?: () => void; leave?: { current: (() => Promise<boolean>) | null } }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
@@ -1258,6 +1258,21 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     tr?.getLayer()?.batchDraw();
   };
 
+  function openActions(){
+    collapse();
+    showActions(title||"Untitled Note",Ellipsis,[
+      ...(canEdit&&!savingNow?[{label:"Save",icon:Save,run:()=>void quickSave(false)}]:[]),
+      ...(!savingNow&&(!currentNoteId||authorized)?[{label:"Save as new",icon:SaveAll,run:()=>void quickSave(true)}]:[]),
+      ...(!studio&&!paper?[{label:"Snapshot",icon:Camera,run:takeSnapshot}]:[]),
+      ...(canEdit&&!studio&&!paper?[{label:tasks?"Clear checklist":"Clear canvas",icon:Trash2,danger:true,run:async()=>{
+        if(tasks){
+          if(await confirmAction("Remove all checklist items?","Clear checklist"))updateTable(tasks.id,t=>withTasks(t,[]));
+        }else if(await confirmAction("Clear the note canvas?","Clear canvas"))clearCanvas();
+      }}]:[]),
+      ...(onDelete&&authorized&&access==="owner"&&!savingNow?[{label:"Delete note",icon:Trash2,danger:true,run:onDelete}]:[])
+    ]);
+  }
+
   const selectShape = (shape: Tool) => {
     setTool(shape);
     setShowShapes(false);
@@ -1478,31 +1493,26 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 p-1.5 bg-white dark:bg-zinc-900 text-sm">
+      <div className={drawer.bar} role="group" aria-label="Editor toolbar">
         <button type="button" aria-expanded={drawerOpen} aria-controls="note-tools"
           onPointerDown={e=>{if(!drawerOpen&&paper)captureWords(e.currentTarget)}}
-          onClick={e=>{if(drawerOpen)collapse();else{if(!e.detail&&paper)captureWords(e.currentTarget);setDrawerOpen(true)}}}
-          className="flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold px-3 min-h-11">
-          {drawerOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}Tools
+          onClick={e=>{if(drawerOpen)collapse();else{if(!e.detail&&paper)captureWords(e.currentTarget);setDrawerOpen(true)}}}>
+          Tools <ChevronDown size={16}/>
         </button>
-        <span className="flex-1 truncate capitalize text-zinc-600 dark:text-zinc-300">{selectedTable?"Table selected":tool==="select"?kind:tool}</span>
-          <button title="Save" disabled={!canEdit||savingNow} onClick={()=>quickSave(false)} aria-label="Save note" className="p-2.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
-            <Save size={18} />
-          </button>
+        <button aria-label="Undo" title="Undo" disabled={!canEdit||historyIndex<=0} onClick={undo}><Undo2 size={19}/></button>
+        <button aria-label="Redo" title="Redo" disabled={!canEdit||historyIndex>=history.length-1} onClick={redo}><Redo2 size={19}/></button>
+        <span className="flex-1 truncate capitalize text-xs">{selectedTable?"Table selected":tool==="select"?kind:tool}</span>
+        <button aria-label="Invite" disabled={!authorized||access!=="owner"} title="Invite" onClick={()=>{collapse();setLinkGrant(null);setShowInvite(true)}}><Users size={18}/><span>Invite</span></button>
+        <button title="Save" disabled={!canEdit||savingNow} onClick={()=>{collapse();void quickSave(false)}} aria-label="Save note" className={drawer.save}>
+          <Save size={17}/>{savingNow?"…":"Save"}
+        </button>
+        <button aria-label="More note actions" aria-haspopup="dialog" title="More note actions" onClick={openActions}><Ellipsis size={22}/></button>
       </div>
       {drawerOpen&&<>
-        <button aria-label="Close tools" className="absolute z-30 inset-x-0 top-14 bottom-0 bg-black/25" onClick={collapse}/>
+        <button aria-label="Close tools" className="absolute z-30 inset-x-0 top-14 bottom-0 bg-black/20" onClick={collapse}/>
         <aside id="note-tools" aria-label="Note tools" className={drawer.panel} onKeyDown={e=>{if(e.key==="Escape")collapse()}}>
-          <div className={drawer.pinned}>
-          <header><strong>{kind} tools</strong><button aria-label="Collapse tools" onClick={collapse}><PanelLeftClose size={19}/></button></header>
           <div className={drawer.grid}>
-            <button disabled={!authorized||access!=="owner"} title="Invite" onClick={() => {collapse();setLinkGrant(null);setShowInvite(true)}} className="p-2 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300">
-            <Users size={18} />Invite
-          </button>
-            <button title="Save" disabled={!canEdit||savingNow} onClick={()=>{collapse();void quickSave(false)}} className="bg-indigo-600 text-white hover:bg-indigo-700">
-              <Save size={18}/>{savingNow?"Saving…":"Save"}
-            </button>
-          </div>
+            <button onClick={()=>{collapse();openCalculator()}}><CalculatorIcon size={18}/>Calculator</button>
           </div>
           {paper&&canEdit&&<><h3>Notebook style</h3>
           <PaperTools selection={captured} finish={()=>{selectRange(null);collapse()}} page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
@@ -1572,12 +1582,6 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
         </div>}
           {studio&&canEdit&&<div ref={setDiagramPanel}/>}
           {!selectedTable&&canEdit&&objects.some(o=>o.type==="table")&&!tasks&&<p className="mt-3 text-xs">Select a table on the page to edit its rows, columns and totals here.</p>}
-          <h3>Edit & calculate</h3>
-          <div className={drawer.grid}>
-          <button aria-label="Undo" title="Undo" disabled={!canEdit || historyIndex<=0} onClick={undo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Undo2 size={21} strokeWidth={2.4}/>Undo</button>
-          <button aria-label="Redo" title="Redo" disabled={!canEdit || historyIndex>=history.length-1} onClick={redo} className="p-2 text-indigo-700 dark:text-indigo-300 disabled:text-zinc-500 dark:disabled:text-zinc-400"><Redo2 size={21} strokeWidth={2.4}/>Redo</button>
-          <button type="button" title="Calculator" aria-label="Calculator" onClick={()=>{collapse();openCalculator()}} className="rounded-lg p-2 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"><CalculatorIcon size={20}/>Calculator</button>
-          </div>
           {(free||!!allowed?.length)&&<><h3>Content</h3>
           <div className={drawer.grid}>
           {[
@@ -1642,16 +1646,6 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
           <svg aria-hidden viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={shapePaths[s.id]}/></svg>
         </button>)}
         </div>}
-          <h3>More actions</h3>
-          <div className={drawer.grid} onClick={e=>{if((e.target as Element).closest("button"))collapse()}}>
-          <button title="Save as new" aria-label="Save as new" disabled={savingNow||!!currentNoteId&&!authorized} onClick={()=>quickSave(true)} className="p-2.5 rounded-lg text-indigo-700 bg-indigo-50 dark:bg-indigo-950 dark:text-indigo-200"><SaveAll size={18}/>Save as new</button>
-          {!studio&&!paper&&<><button title="Snapshot" onClick={takeSnapshot} className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300">
-            <Camera size={18} /><span className="text-xs">Snapshot</span>
-          </button>
-          <button disabled={!canEdit} title="Clear" onClick={async()=>{if(tasks){if(await confirmAction("Remove all checklist items?","Clear checklist"))updateTable(tasks.id,t=>withTasks(t,[]))}else if(await confirmAction("Clear the note canvas?","Clear canvas"))clearCanvas()}} className="p-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300">
-            <Trash2 size={18} /><span className="text-xs">Clear</span>
-          </button></>}
-        </div>
         </aside>
       </>}
       {["line","arrow","doubleArrow","curve"].includes(tool)&&<p className="text-xs py-1 text-center">Drag to draw or tap for a standard size</p>}
