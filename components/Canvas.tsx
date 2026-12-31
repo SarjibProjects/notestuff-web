@@ -1,5 +1,6 @@
 "use client";
 import {askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
+import TablePicker from "./TablePicker";
 import drawer from "./NoteDrawer.module.css";
 import {ChevronDown,Ellipsis,SlidersHorizontal} from "lucide-react";
 import type {PaperSelection} from "./PaperField";
@@ -269,12 +270,13 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   const toolbar=useRef<HTMLDivElement>(null);
   const dots=useRef<HTMLButtonElement>(null);
   const [slots,setSlots]=useState(0);
-  function collapse(){setDrawerOpen(false);setShowShapes(false);expand(false);setMore(false)}
-  useBack(drawerOpen||expanded||more,collapse,6);
+  const [tableOpen,showTable]=useState(false);
+  function collapse(){showTable(false);setDrawerOpen(false);setShowShapes(false);expand(false);setMore(false)}
+  useBack(tableOpen||drawerOpen||expanded||more,collapse,6);
   useEffect(()=>{
-    if(!more&&!expanded&&!drawerOpen)return;
+    if(!more&&!expanded&&!drawerOpen&&!tableOpen)return;
     function outside(e:Event){if(!toolbar.current?.contains(e.target as Node))collapse()}
-    function escape(e:KeyboardEvent){if(e.key==="Escape"){collapse();if(more)dots.current?.focus()}}
+    function escape(e:KeyboardEvent){if(e.key==="Escape"){if(tableOpen){showTable(false);toolbar.current?.querySelector<HTMLButtonElement>('[aria-controls="table-picker"]')?.focus();return}collapse();if(more)dots.current?.focus()}}
     document.addEventListener("pointerdown",outside,true);
     document.addEventListener("focusin",outside);
     document.addEventListener("keydown",escape);
@@ -283,7 +285,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
       document.removeEventListener("focusin",outside);
       document.removeEventListener("keydown",escape);
     };
-  },[more,expanded,drawerOpen]);
+  },[more,expanded,drawerOpen,tableOpen]);
   const [showShapes, setShowShapes] = useState(false);
 
   const [templateTag]=useState(()=>seed?autoTag(seed):undefined);
@@ -368,7 +370,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages.length, chatOpen]);
 
-  const showTableDropdown = tool === "table";
+
   const pendingText = useRef<Extract<CanvasObject,{type:"text"}> | null>(null);
   const stickyField = useRef<"title"|"body">("title");
   useEffect(() => {
@@ -378,8 +380,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
   }, []);
-  const [tableRows, setTableRows] = useState(3);
-  const [tableCols, setTableCols] = useState(3);
+
   const [highlightedRow, setHighlightedRow] = useState<number | null>(null);
   const [highlightedCol, setHighlightedCol] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; type: "row" | "col"; index: number } | null>(null);
@@ -1526,7 +1527,8 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
             <button
               key={id}
               disabled={!canEdit && id!=="select"}
-              title={label} aria-label={label} aria-pressed={tool===id}
+              title={label} aria-label={label} aria-pressed={id==="table"?tableOpen:tool===id}
+              aria-controls={id==="table"?"table-picker":undefined} aria-expanded={id==="table"?tableOpen:undefined}
               onPointerDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
               onMouseDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
               onClick={() => {
@@ -1541,7 +1543,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                   return;
                 }
                 if (id === "table") {
-                  setTool(showTableDropdown ? "select" : "table");
+                  setTool("select");expand(expanded);showTable(!tableOpen);
                 } else setTool(id);
                 setSelectedId(null);
                 transformerRef.current?.nodes([]);
@@ -1596,6 +1598,12 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
             onClick={()=>{collapse();setMore(!more)}}><Ellipsis/></button>
         </div>
         {overflow&&expanded&&<div className={drawer.row} id="extra-tools">{icons.slice(visibleTools)}</div>}
+        {tableOpen&&canEdit&&<TablePicker insert={(cols,rows)=>{
+          const box=containerRef.current;
+          const x=(box?.scrollLeft||0)+Math.max(10,(size.width-cols*110)/2);
+          collapse();
+          createTableAt({x,y:(box?.scrollTop||0)+44},rows,cols);
+        }}/>}
         {more&&<div id="note-actions" role="group" aria-label="Note actions" className={drawer.actions}>
           {noteActions().map(({label,icon:Icon,run})=><button key={label} data-danger={label==="Delete note"||label.startsWith("Clear ")}
             onClick={()=>{collapse();dots.current?.focus();void run()}}><Icon size={16}/>{label}</button>)}
@@ -1680,31 +1688,6 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
       </div>
       {["line","arrow","doubleArrow","curve"].includes(tool)&&<p className="text-xs py-1 text-center">Drag to draw or tap for a standard size</p>}
 
-      {showTableDropdown&&<div className="max-h-[42%] overflow-y-auto [&_input]:text-base [&_textarea]:text-base p-3 border-b bg-white dark:bg-zinc-900 shrink-0">
-        <div className="max-w-sm mx-auto">
-        <div className="text-xs font-medium mb-2">Table size</div>
-              <div className="flex gap-2 mb-2">
-                <div className="flex-1">
-                  <label className="block text-[10px] text-zinc-500">Rows</label>
-                  <input type="number" min={1} max={10} value={tableRows} onChange={(e) => setTableRows(Math.max(1, Math.min(10, Math.floor(Number(e.target.value)) || 1)))} className="w-full px-2 py-1 border rounded text-sm" />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-[10px] text-zinc-500">Columns</label>
-                  <input type="number" min={1} max={10} value={tableCols} onChange={(e) => setTableCols(Math.max(1, Math.min(10, Math.floor(Number(e.target.value)) || 1)))} className="w-full px-2 py-1 border rounded text-sm" />
-                </div>
-              </div>
-
-        <div className="flex justify-end gap-4 text-sm mt-2">
-         <button onClick={()=>setTool("select")}>Cancel</button>
-         <button className="px-4 py-2 rounded-lg bg-indigo-600 text-white" disabled={!canEdit} onClick={()=>{
-          const box=containerRef.current;
-          const x=(box?.scrollLeft||0)+Math.max(10,(size.width-tableCols*110)/2);
-          const y=(box?.scrollTop||0)+44;
-          createTableAt({x,y},tableRows,tableCols);
-         }}>Add table</button>
-
-        </div></div>
-      </div>}
       <div ref={splitRef} className="flex flex-1 min-h-0 flex-col">
       <div ref={containerRef} className={"flex-1 min-h-0 min-w-0 relative overflow-auto overscroll-contain bg-white p-1 "+(studio||paper?"pt-10 dark:bg-zinc-950":tasks?"dark:bg-zinc-950":"")}>
         {!canEdit && (
