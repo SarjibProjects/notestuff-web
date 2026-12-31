@@ -1654,9 +1654,9 @@ export default function Canvas({ openChat, seed, savedKind, userId, currentNoteI
           <div className="absolute top-2 left-2 z-10 bg-amber-100 text-amber-800 text-xs px-2 py-1 rounded-full">Read-only</div>
         )}
         <div className="absolute top-2 right-2 z-10 flex items-center gap-2">
-          {!currentNoteId && draftState && <span role="status" className="text-xs rounded-lg bg-white text-zinc-700 px-2 py-1 shadow">{draftState}</span>}
+          {!currentNoteId && draftState && <span role="status" className="text-xs rounded-lg bg-white text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 px-2 py-1 shadow">{draftState}</span>}
           {saveStatus !== "idle" && (
-            <div className={`text-xs px-2 py-1 rounded-full border shadow ${saveStatus === "error" ? "bg-red-50 text-red-700" : saveStatus === "saving" ? "bg-zinc-50 text-zinc-500" : "bg-green-50 text-green-700"}`} title={saveError}>
+            <div className={`text-xs px-2 py-1 rounded-full border shadow ${saveStatus === "error" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200" : saveStatus === "saving" ? "bg-zinc-50 text-zinc-500 dark:bg-zinc-900 dark:text-zinc-300" : "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-200"}`} title={saveError}>
               {saveStatus === "saving" ? "Saving…" : saveStatus === "error" ? "Save failed" : "Saved"}
             </div>
           )}
