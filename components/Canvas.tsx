@@ -1506,7 +1506,17 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
       {drawerOpen&&<>
         <button aria-label="Close tools" className="absolute z-30 inset-x-0 top-14 bottom-0 bg-black/25" onClick={collapse}/>
         <aside id="note-tools" aria-label="Note tools" className={drawer.panel} onKeyDown={e=>{if(e.key==="Escape")collapse()}}>
+          <div className={drawer.pinned}>
           <header><strong>{kind} tools</strong><button aria-label="Collapse tools" onClick={collapse}><PanelLeftClose size={19}/></button></header>
+          <div className={drawer.grid}>
+            <button disabled={!authorized||access!=="owner"} title="Invite" onClick={() => {collapse();setLinkGrant(null);setShowInvite(true)}} className="p-2 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300">
+            <Users size={18} />Invite
+          </button>
+            <button title="Save" disabled={!canEdit||savingNow} onClick={()=>{collapse();void quickSave(false)}} className="bg-indigo-600 text-white hover:bg-indigo-700">
+              <Save size={18}/>{savingNow?"Saving…":"Save"}
+            </button>
+          </div>
+          </div>
           {paper&&canEdit&&<><h3>Notebook style</h3>
           <PaperTools selection={captured} finish={()=>{selectRange(null);collapse()}} page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
         {canEdit && selectedTable && (
@@ -1645,13 +1655,9 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
           <svg aria-hidden viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={shapePaths[s.id]}/></svg>
         </button>)}
         </div>}
-          <h3>File & sharing</h3>
+          <h3>More actions</h3>
           <div className={drawer.grid} onClick={e=>{if((e.target as Element).closest("button"))collapse()}}>
           <button title="Save as new" aria-label="Save as new" disabled={savingNow||!!currentNoteId&&!authorized} onClick={()=>quickSave(true)} className="p-2.5 rounded-lg text-indigo-700 bg-indigo-50 dark:bg-indigo-950 dark:text-indigo-200"><SaveAll size={18}/>Save as new</button>
-          <button disabled={!authorized||access!=="owner"} title="Invite" onClick={() => {setLinkGrant(null);setShowInvite(true)}} className="p-2 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-300">
-            <Users size={18} /><span className="text-xs">Invite</span>
-          </button>
-
           {!studio&&!paper&&<><button title="Snapshot" onClick={takeSnapshot} className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300">
             <Camera size={18} /><span className="text-xs">Snapshot</span>
           </button>
