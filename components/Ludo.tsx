@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from "react";
+import { Volume2, VolumeX } from "lucide-react";
+import { ludoEvent, playEffect } from "@/lib/ludoSounds";
 import { ludoIndex, movable, type Room } from "@/lib/solo";
 
 const names = ["Red", "Blue", "Yellow", "Green"];
@@ -56,7 +59,77 @@ export default function Ludo({
   const side = (i: number) => (i * 16) / pieces.length;
   const mine = side(room.seat),
     current = side(room.turn);
-  const live = can && room.status === "playing";
+  const ctx = useRef<AudioContext | null>(null);
+  const [muted, mute] = useState(() => {
+    try {
+      return localStorage.getItem("ludo.mute") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const previous = useRef(room);
+  const dieRef = useRef<SVGSVGElement>(null);
+  const [rolling, spin] = useState(0);
+  function unlock() {
+    try {
+      if (!ctx.current) ctx.current = new AudioContext();
+      if (ctx.current.state !== "running")
+        void ctx.current.resume().catch(() => {});
+    } catch {
+      /* Gameplay remains available on silent devices. */
+    }
+  }
+  function silence() {
+    void ctx.current?.close().catch(() => {});
+    ctx.current = null;
+  }
+  useEffect(() => () => silence(), []);
+  useEffect(() => {
+    const event = ludoEvent(previous.current, room);
+    previous.current = room;
+    if (!event) {
+      spin(0);
+      return;
+    }
+    playEffect(ctx.current, event);
+    if (event !== "roll") {
+      spin(0);
+      return;
+    }
+    const reduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    )?.matches;
+    const animation = reduced
+      ? undefined
+      : dieRef.current?.animate?.(
+          [
+            { transform: "rotate(0)" },
+            {
+              transform: "translateY(-12px) rotate(190deg) scale(1.14)",
+              offset: 0.42,
+            },
+            { transform: "rotate(352deg)", offset: 0.78 },
+            { transform: "translateY(-3px) rotate(366deg)", offset: 0.9 },
+            { transform: "rotate(360deg)" },
+          ],
+          { duration: 540, easing: "ease-out" },
+        );
+    spin(reduced ? -1 : 1);
+    const interval = reduced
+      ? undefined
+      : setInterval(() => spin((n) => (n % 6) + 1), 65);
+    const end = setTimeout(() => {
+      clearInterval(interval);
+      spin(0);
+      if (last === 6) playEffect(ctx.current, "six");
+    }, 540);
+    return () => {
+      clearTimeout(end);
+      clearInterval(interval);
+      animation?.cancel();
+    };
+  }, [room.id, room.rev]);
+  const live = !rolling && can && room.status === "playing";
   const enabled = (i: number) =>
     live &&
     !!die &&
@@ -76,16 +149,34 @@ export default function Ludo({
           : "Your turn"
         : names[current] + "’s turn";
   return (
-    <div className="space-y-3 select-none">
+    <div
+      className="space-y-3 select-none"
+      onClickCapture={() => {
+        if (!muted) unlock();
+      }}
+    >
       <div className="flex items-center justify-between font-semibold text-sm">
         <span role="status" className="flex gap-2 items-center">
           <span
             className="rounded-full size-3"
             style={{ background: colors[current] }}
           />
-          {status}
+          {rolling ? "Rolling…" : status}
         </span>
-        <span>You · {names[mine]}</span>
+        <button
+          className="p-2 rounded-full bg-zinc-500/10"
+          aria-label={muted ? "Enable sound" : "Mute sound"}
+          onClick={() => {
+            if (muted) unlock();
+            else silence();
+            mute(!muted);
+            try {
+              localStorage.setItem("ludo.mute", muted ? "0" : "1");
+            } catch {}
+          }}
+        >
+          {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+        </button>
       </div>
       <svg
         viewBox="-6 -6 462 462"
@@ -180,6 +271,38 @@ export default function Ludo({
               />
             </g>
           ))}
+          <g
+            transform={`translate(${mine === 0 || mine === 3 ? 90 : 360} ${mine < 2 ? 90 : 360})`}
+            pointerEvents="none"
+          >
+            <rect
+              x="-34"
+              y="-12"
+              width="68"
+              height="24"
+              rx="12"
+              fill={colors[mine]}
+            />
+            <rect
+              x="-34"
+              y="-12"
+              width="68"
+              height="24"
+              rx="12"
+              fill="#12172f"
+              opacity={mine === 2 ? 0.65 : 0.32}
+            />
+            <text
+              fill="white"
+              textAnchor="middle"
+              fontSize="17"
+              fontWeight="900"
+              letterSpacing="2"
+              y="6"
+            >
+              YOU
+            </text>
+          </g>
           {coords.map(([x, y], i) => {
             const team = side(Math.floor(i / 4)),
               color = colors[team];
@@ -238,18 +361,60 @@ export default function Ludo({
         </g>
       </svg>
       <div className="flex items-center gap-3">
-        <span
-          className="text-4xl leading-none"
-          aria-label={"Last roll " + (last || "none")}
+        <svg
+          ref={dieRef}
+          viewBox="0 0 52 52"
+          width="52"
+          height="52"
+          role="img"
+          aria-label={rolling ? "Rolling die" : "Last roll " + (last || "none")}
         >
-          {last ? "⚀⚁⚂⚃⚄⚅"[last - 1] : "–"}
-        </span>
+          <rect x="1" y="3" width="50" height="49" rx="12" fill="#9594bf" />
+          <rect
+            x="1"
+            y="1"
+            width="50"
+            height="47"
+            rx="12"
+            fill="#fff"
+            stroke="#c4c4e2"
+          />
+          {rolling < 0 ? (
+            <text
+              x="26"
+              y="33"
+              fill="#4234ba"
+              textAnchor="middle"
+              fontSize="26"
+            >
+              …
+            </text>
+          ) : (
+            [
+              [],
+              [4],
+              [0, 8],
+              [0, 4, 8],
+              [0, 2, 6, 8],
+              [0, 2, 4, 6, 8],
+              [0, 2, 3, 5, 6, 8],
+            ][rolling || last || 5].map((p) => (
+              <circle
+                key={p}
+                cx={13 + (p % 3) * 13}
+                cy={12 + Math.floor(p / 3) * 12}
+                r="4.3"
+                fill={last || rolling ? "#312688" : "#b5b4ce"}
+              />
+            ))
+          )}
+        </svg>
         <button
           className="flex-1 bg-indigo-600 text-white rounded-xl font-semibold py-3 disabled:opacity-60"
           disabled={!live || !!die}
           onClick={() => move("roll")}
         >
-          {die ? "Rolled " + die : "Roll die"}
+          {rolling ? "Rolling…" : die ? "Rolled " + die : "Roll die"}
         </button>
       </div>
       <div className="grid grid-cols-4 gap-2">
