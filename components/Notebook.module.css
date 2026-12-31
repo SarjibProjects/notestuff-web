@@ -63,3 +63,47 @@
   .preview [role=img] {filter:invert(1) hue-rotate(180deg)}
   .card select {background:#191a20;color:#fafafa;border:1px solid #ffffff40}
 }
+.sectionHead {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sectionHead h2 {font-size:17px;font-weight:650}
+.sectionHead small {margin-left:4px;font-weight:500;opacity:.72}
+.sectionHead button,.crumbs button {display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;min-height:40px;color:#5141b6}
+.sectionHead button {padding:0 12px;background:#eeeaff;border-radius:13px}
+.crumbs {display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.crumbs button {overflow-wrap:anywhere;text-align:left;min-width:0}
+.crumbs svg {flex:none}
+.crumbs button:first-child {padding:10px;border:1px solid #8885;border-radius:12px}
+.crumbs button[aria-current] {color:inherit}
+.folders {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,218px),1fr));gap:10px}
+.folders.list {grid-template-columns:1fr}
+.folder {display:flex;align-items:center;border:1px solid #e8dfcb;background:#fffbf0;border-radius:17px;min-width:0}
+.folder button:first-child {display:flex;align-items:center;text-align:left;gap:10px;flex:1;min-width:0;padding:13px 0 13px 14px}
+.folder strong {font-size:15px;font-weight:600}
+.folder small {display:block;opacity:.72;font-size:12px}
+.folder button:last-child {padding:14px;opacity:.7}
+.folder button:last-child:hover {color:#cc3441;opacity:1}
+.folder:focus-within,.folder:hover {border-color:#d89b43}
+.folderForm {display:grid;gap:12px;padding:16px;border:1px solid #8885;border-radius:16px;font-size:14px}
+.folderForm label {min-width:0}
+.folderForm input,.folderForm select {display:block;background:white;width:100%;margin-top:4px;padding:10px;font-size:16px;border:1px solid #8886;border-radius:12px}
+@media(max-width:520px){
+ .folders:not(.list){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .folder button:first-child {padding-left:10px;gap:6px}
+ .folder button:last-child {padding:14px 10px}
+ .folder strong {font-size:14px}
+ .folder svg:first-child {max-width:20px}
+ .title {font-size:32px}
+}
+@media(max-width:355px){.folders:not(.list){grid-template-columns:1fr}}
+@media(prefers-color-scheme:dark){
+ .folder {background:#2b2722;border-color:#494039}
+ .sectionHead button {background:#292451}
+ .sectionHead button,.crumbs button {color:#c1baff}
+ .folderForm input,.folderForm select {background:#202025}
+}
+.tools button.shortcut {display:none}
+@media(max-width:760px){
+ .tools button.shortcut {display:flex;background:#eeeaff;color:#5141b6}
+}
+@media(max-width:760px) and (prefers-color-scheme:dark){
+ .tools button.shortcut {background:#292451;color:#c1baff}
+}

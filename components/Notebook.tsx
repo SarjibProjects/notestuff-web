@@ -2,7 +2,7 @@ import {removeFolder} from "../lib/removeFolder";
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
 import styles from "./Notebook.module.css";
-import { Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { ArrowUp,FolderOpen,Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -16,27 +16,31 @@ const inside = (item: string, path: string) => item === path || item.startsWith(
 export default function Notebook({onNoteReminder,counts,onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
   onNoteReminder?:(note:Note)=>void;counts?:Record<string,number>;
   onReminders?:()=>void;
-  remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number};
-  choose?:(kind:Category)=>void;kind?:Category|null;clear?:()=>void;
+  remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number;mode?:"notes"|"folders"|"favorites"};
+  choose?:(kind:Category)=>void;kind?:Category|null;clear?:(path?:string,mode?:"notes"|"folders"|"favorites")=>void;
   notes: Note[]; open: (n: Note) => void; create: (folder: string, active: Category|null) => void;
   tag: (id: string, name: string) => void; loading: boolean;
 }) {
   const [menu,options]=useState<string|null>(null);
   const [tree, setTree] = useState<Tree>(empty);
   const [path, go] = useState(library?.path||"");
+  const [editing,editFolder]=useState<string|null>(null);
   const [query, search] = useState(library?.query||"");
   const [busy, setBusy] = useState(true);
   const [error, fail] = useState("");
   const [az, sort] = useState(library?.az||false);
   useEffect(()=>{if(library)Object.assign(library,{path,query,az})},[path,query,az,library]);
+  useBack(editing!==null,()=>editFolder(null),7);
   useBack(!!menu,()=>options(null),5);
-  useBack(!!query||!!path,()=>query?search(""):go(parent(path)));
+  useBack(!!query||!!path,()=>query?search(""):navigate(parent(path)));
   useEffect(() => {
     let current = true;
     supabase.auth.getUser().then(({data,error}) => {
       if (!current) return;
       if (error) { fail(error.message); return; }
-      setTree(data.user?.user_metadata?.noteLibrary ?? empty);
+      const saved:Tree=data.user?.user_metadata?.noteLibrary ?? empty;
+      setTree(saved);
+      go(current=>Object.values(saved.folders).includes(current)?current:"");
       setBusy(false);
     });
     return () => { current = false; };
@@ -56,34 +60,37 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       if (result.error) throw result.error;
       setTree(result.data.user?.user_metadata?.noteLibrary ?? next);
       go(target);
+      return true;
     } catch(e) { fail(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }
   const paths = Object.values(tree.folders).sort();
-  function folder(old = "") {
-    const input = prompt(old ? "Rename folder" : "New folder", old ? leaf(old) : "")?.trim();
-    if (!input) return;
-    const next = [old ? parent(old) : path, input].filter(Boolean).join("/");
-    if (input.includes("/") || input.length > 60 || paths.includes(next)) {
-      fail("Use a unique name up to 60 characters without a slash."); return;
-    }
-    const folders = {...tree.folders};
-    if (old) {
-      for (const [id,p] of Object.entries(folders)) if (inside(p,old)) folders[id] = next + p.slice(old.length);
-    } else folders[crypto.randomUUID()] = next;
-    if(kind)clear?.();setMode("notes");setLocal(null);void persist({...tree, folders}, next);
-    search("");
+  async function saveFolder(form:FormData){
+    const name=String(form.get("folderName")||"").trim();
+    const destination=String(form.get("destination")||"");
+    const next=[destination,name].filter(Boolean).join("/");
+    if(!name||name.includes("/")||name.length>60){fail("Enter a name up to 60 characters without a slash.");return}
+    if(editing===next){editFolder(null);fail("");return}
+    if(paths.includes(next)){fail("A folder with this name already exists here.");return}
+    if(editing&&inside(destination,editing)){fail("Choose a location outside this folder.");return}
+    const folders={...tree.folders};
+    if(editing){
+      for(const [id,p] of Object.entries(folders))if(inside(p,editing))folders[id]=next+p.slice(editing.length);
+    }else folders[crypto.randomUUID()]=next;
+    if(await persist({...tree,folders},next))navigate(next);
   }
   function deleteFolder(p:string){
     const destination=parent(p)||"My Notes";
     if(!confirm('Delete “'+leaf(p)+'”? Notes and subfolders will move to “'+destination+'”. No notes will be deleted.'))return;
+    editFolder(null);
     void persist(removeFolder(tree,p),inside(path,p)?parent(p):path);
   }
   const q = query.toLowerCase().trim();
   const location = (n: Note) => tree.folders[tree.locations[n.id]] || "";
   const [local,setLocal]=useState<Category|null>(null);
   const [list,setList]=useState(false);
-  const [mode,setMode]=useState<"notes"|"favorites"|"folders">("notes");
+  const [mode,setMode]=useState<"notes"|"favorites"|"folders">(library?.mode||"notes");
+  useEffect(()=>{if(library)library.mode=mode},[mode,library]);
   const [stars,setStars]=useState<string[]>(()=>{
     try{return JSON.parse(localStorage.getItem("ns-stars")||"[]")}catch{return []}
   });
@@ -93,51 +100,103 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
     try{localStorage.setItem("ns-stars",JSON.stringify(next))}catch{}
   }
   useBack(mode!=="notes",()=>setMode("notes"),4);
-  function reset(next:typeof mode){
-    if(kind&&next==="notes")clear?.();
-    setLocal(null);search("");go("");setMode(next);
+  const scroller=useRef<HTMLElement|null>(null);
+  function navigate(next:string,view:typeof mode="notes"){
+    options(null);editFolder(null);fail("");search("");setLocal(null);setMode(view);
+    if(kind){
+      clear?.(next,view);
+    }else go(next);
+    if(scroller.current)scroller.current.scrollTop=0;
   }
-  const active=mode==="notes"?(kind||local):null;
+  function reset(next:typeof mode){
+    navigate("",next);
+  }
+  const active=mode==="notes"?(kind||local):mode==="favorites"?local:null;
   useBack(!!local,()=>setLocal(null),3);
-  const shown = notes.filter(n => (mode!=="favorites"||stars.includes(n.id))&&(!active||category(n)===active)&&(q ? [n.title,n.heading,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q) : active || !path || location(n)===path));
-  if (az) shown.sort((a,b) => (a.title||"").localeCompare(b.title||""));
-  const children = active||mode==="favorites"?[]:paths.filter(p => q ? p.toLowerCase().includes(q) : parent(p) === path);
+  const shown=notes.filter(n=>{
+    if(mode==="favorites"&&!stars.includes(n.id))return false;
+    if(active&&category(n)!==active)return false;
+    if(path&&location(n)!==path&&!(q&&inside(location(n),path)))return false;
+    return !q||[n.title,n.heading,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q);
+  });
+  if(az)shown.sort((a,b)=>(a.title||"").localeCompare(b.title||""));
+  const showFolders=!kind&&mode!=="favorites";
+  const children=showFolders?paths.filter(p=>q
+    ? (!path||p.startsWith(path+"/"))&&leaf(p)?.toLowerCase().includes(q)
+    : parent(p)===path):[];
+  const totals=new Map<string,number>();
+  for(const note of notes){
+    let p=location(note);
+    while(p){totals.set(p,(totals.get(p)??0)+1);p=parent(p)}
+  }
+  const current=mode==="favorites"?"Favorites":path?leaf(path):mode==="folders"?"Folders":"My Notes";
   const action = "rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 shadow-sm px-3 py-2.5 text-sm font-medium inline-flex gap-2 items-center disabled:opacity-50";
   const restored = useRef(false);
   const here = Object.keys(tree.folders).find(k => tree.folders[k] === path);
-  return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
+  return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{scroller.current=el;if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
     <div className="flex gap-2 items-center">
       <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>
       <button aria-label="Change layout" className="p-2" onClick={()=>setList(!list)}>{list?<LayoutGrid/>:<List/>}</button>
     </div>
-    <div className="flex items-center justify-between flex-wrap gap-2">
-      <h1 className={styles.title}>{mode==="favorites"?"Favorites":mode==="folders"?"Folders":"My notes"}</h1>
+    <div className="flex items-center justify-between gap-2">
+      <h1 className={styles.title+" min-w-0 truncate"} title={current}>{current}</h1>
       <div className={styles.tools}>
-      <button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az ? "A–Z" : "Recent"}</button>
-      {!active&&<button className={action} disabled={busy} onClick={()=>folder()}><FolderPlus size={18}/> Folder</button>}
-      <button className={action+" ml-auto bg-indigo-600 hover:bg-indigo-700 text-white"} onClick={()=>create(here || "",active)}><Plus size={18}/> New note</button>
+      {onReminders&&!path&&mode==="notes"&&<button className={styles.shortcut} aria-label="Open reminders" onClick={onReminders}><Bell size={16}/> Reminders</button>}
+        <button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>
+        <button className={action} disabled={busy} onClick={()=>create(here||"",active)}><Plus size={18}/> New note</button>
+      </div>
     </div>
-    </div>
-    <nav className="flex gap-2 flex-wrap items-center text-sm">
-      <button onClick={()=>reset("notes")}>My Notes</button>
+    {path&&<nav aria-label="Folder path" className={styles.crumbs}>
+      <button aria-label="Up one folder" onClick={()=>navigate(parent(path))}><ArrowUp size={18}/></button>
+      <button onClick={()=>navigate("")}>My Notes</button>
+      {path.split("/").map((part,i,all)=><button key={i} aria-current={i===all.length-1?"page":undefined} onClick={()=>navigate(all.slice(0,i+1).join("/"))}><ChevronRight size={14}/>{part}</button>)}
+    </nav>}
+    <div className={(here||kind||mode!=="notes"?"flex":"hidden md:flex")+" gap-3 items-center text-sm flex-wrap"}>
+      {(kind||mode!=="notes")&&<button onClick={()=>reset("notes")}>My Notes</button>}
       <button className="hidden md:flex" onClick={()=>reset("favorites")}>Favorites</button>
-      {kind&&mode==="notes"&&<><ChevronRight size={14}/><TypeChip kind={kind}/></>}
-      <span className="text-slate-500 dark:text-slate-400 text-xs">{shown.length} {shown.length===1?"note":"notes"}</span>
-      {onReminders&&<button type="button" onClick={onReminders} className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
-      {path && path.split("/").map((part,i,all)=><button key={i} className="flex items-center gap-1" onClick={()=>{go(all.slice(0,i+1).join("/"));search("");}}><ChevronRight size={14}/>{part}</button>)}
-      {here && !q && <><button disabled={busy} className="text-indigo-500 ml-auto" onClick={()=>folder(path)}>Rename</button>
+      {kind&&<TypeChip kind={kind}/>}
+      {here&&<><button disabled={busy} className="text-indigo-700 dark:text-indigo-300" onClick={()=>{fail("");editFolder(path)}}>Rename or move</button>
       <button disabled={busy} className="text-red-700 dark:text-red-300" onClick={()=>deleteFolder(path)}>Delete folder</button></>}
-    </nav>
+      {onReminders&&<button type="button" aria-label="Open reminders" onClick={onReminders} className="ml-auto hidden md:inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
+    </div>
+    {showFolders&&<section aria-label="Folders" className="space-y-3">
+      <div className={styles.sectionHead}>
+        <h2>{path?"Subfolders":"Folders"} <small>{children.length}</small></h2>
+        <button disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={18}/>{path?"New subfolder":"New folder"}</button>
+      </div>
+      {editing!==null&&<form key={editing} className={styles.folderForm} onSubmit={e=>{e.preventDefault();void saveFolder(new FormData(e.currentTarget))}}>
+        <label>Folder name<input name="folderName" autoFocus required maxLength={60} defaultValue={leaf(editing)} placeholder="Folder name"/></label>
+        <label>Inside<select name="destination" defaultValue={editing?parent(editing):path}>
+          <option value="">My Notes</option>
+          {paths.filter(p=>!editing||!inside(p,editing)).map(p=><option key={p} value={p}>{p.replaceAll("/"," › ")}</option>)}
+        </select></label>
+        <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={()=>{editFolder(null);fail("")}}>Cancel</button>
+        <button disabled={busy} className="rounded-xl bg-indigo-600 text-white px-4 py-2">{editing?"Save changes":"Create folder"}</button></div>
+      </form>}
+      {children.length>0&&<div className={styles.folders+(list?" "+styles.list:"")}>
+        {children.map(p=>{
+          const count=totals.get(p)??0;
+          return <div key={p} className={styles.folder}>
+            <button aria-label={"Open folder "+p} onClick={()=>navigate(p)}>
+              <Folder size={25} className="text-amber-500 shrink-0" fill="currentColor"/>
+              <span className="min-w-0"><strong className="block truncate">{q?p:leaf(p)}</strong>
+                <small>{count} {count===1?"note":"notes"}</small></span>
+            </button>
+            <button disabled={busy} aria-label={"Delete folder "+p} title="Delete folder" onClick={()=>deleteFolder(p)}><Trash2 size={16}/></button>
+          </div>
+        })}
+      </div>}
+    </section>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
+    {mode!=="folders"&&<>
+    {showFolders&&<hr className="border-zinc-300 dark:border-zinc-700"/>}
+    <div className={styles.sectionHead}><h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2></div>
     <div className={styles.filters}>
-      <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null);setMode("notes")}}>All</button>
-      {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{setMode("notes");if(choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
+      <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null)}}>All</button>
+      {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{if(mode==="notes"&&choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
     </div>
     <div className={styles.grid+(list?" "+styles.list:"")}>
-      {children.map(p=><div key={p} className="flex items-center min-w-0 rounded-2xl pr-1 text-left bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-800 ring-1 ring-amber-200"><button className="min-w-0 flex-1 flex gap-2 items-center py-4 pl-3" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>
-        <button type="button" disabled={busy} aria-label={"Delete folder "+p} title="Delete folder" className="p-3 rounded-xl hover:bg-red-100 hover:text-red-800" onClick={()=>deleteFolder(p)}><Trash2 size={17}/></button>
-      </div>)}
-      {mode!=="folders"&&shown.map(n=>{
+      {shown.map(n=>{
         const type=category(n),[,color,background]=paint[type];
         const [Icon]=paint[type], star=stars.includes(n.id);
         const paper=type==="Meeting notes"||n.first==="sticky"?"linear-gradient(-45deg,#efcf62 16px,#fff1b2 17px)":type==="Freeform"&&n.first==="text"?"#f7ecde":type==="Flowchart"?"#fde5de":background;
@@ -150,7 +209,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
           <button onClick={()=>open(n)} className={styles.open}>{n.title||"Untitled"}</button>
           <div className={styles.preview}><Preview note={n}/></div>
           <div className="flex flex-wrap gap-1 text-xs items-center mt-auto">
-            <Folder size={13}/><span className="truncate flex-1">{location(n)||"My Notes"}</span>
+            <button className="flex items-center gap-1 min-w-0 flex-1 text-left py-2" aria-label={"Go to "+(location(n)||"My Notes")} onClick={()=>navigate(location(n))}><FolderOpen size={14} className="shrink-0"/><span className="truncate">{location(n).replaceAll("/"," › ")||"My Notes"}</span></button>
             {onNoteReminder&&<button className="p-2 flex gap-1" aria-label="Add reminder" onClick={()=>onNoteReminder(n)}><Bell size={15}/>{counts?.[n.id]||""}</button>}
             <button aria-label="Add tag" className="py-2 px-1" onClick={()=>{const t=prompt("Add tag");if(t?.trim())tag(n.id,t.trim())}}><Tag size={14}/></button>
           </div>
@@ -161,11 +220,12 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
             const locations={...tree.locations};
             if(e.target.value) locations[n.id]=e.target.value; else delete locations[n.id];
             options(null);void persist({...tree,locations});
-          }}><option value="">My Notes</option>{Object.entries(tree.folders).map(([id,p])=><option key={id} value={id}>{p}</option>)}</select>
+          }}><option value="">My Notes</option>{Object.entries(tree.folders).sort((a,b)=>a[1].localeCompare(b[1])).map(([id,p])=><option key={id} value={id}>{p.replaceAll("/"," › ")}</option>)}</select>
         </label><button className="relative z-10 py-3 text-sm font-medium text-red-600 dark:text-red-300" onClick={()=>{options(null);remove?.(n)}}>Delete note</button></>}
       </article>})}
     </div>
-    {loading || busy && !error ? <p>Loading…</p> : (mode==="folders"||!shown.length) && !children.length && <p>{q ? "No matches." : "No notes here yet."}</p>}
+    </>}
+    {loading || busy && !error ? <p>Loading…</p> : (mode==="folders"?!children.length:!shown.length) && <p className="text-sm opacity-75">{q||active?"No matches.":mode==="folders"?"No folders yet.":"No notes here yet."}</p>}
     <div className={styles.dock}>
       <button aria-pressed={mode==="notes"} onClick={()=>reset("notes")}><NotebookPen/>Notes</button>
       <button aria-pressed={mode==="favorites"} onClick={()=>reset("favorites")}><Star/>Favorites</button>
