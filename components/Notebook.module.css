@@ -5,7 +5,7 @@
 .filters button[aria-pressed=true],.tools button:last-child{background:#292a27;color:white}
 .title{font:normal clamp(34px,4vw,52px) Georgia;letter-spacing:-1.6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:16px}
-.card{border-radius:21px;padding:14px;display:flex;flex-direction:column;min-width:0;position:relative;color:#292a27;border:1px solid #0001;transition:transform .18s}
+.card{border-radius:21px;padding:14px;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--paper);color:#292a27;border:1px solid #0001;transition:transform .18s}
 .card:hover{transform:translateY(-2px)}
 .label{font-size:12px;font-weight:600;flex:1;min-width:0;line-height:1.15}
 .label svg{flex:none}
@@ -41,6 +41,25 @@
 .dock button[aria-pressed=true]{color:#b33b18}
 }
 @media(max-width:355px){.grid:not(.list){grid-template-columns:1fr}}
-:global(.dark) .library{background:#19191b;color:white}
-:global(.dark) .filters button,:global(.dark) .tools button{background:#323237}
-:global(.dark) .filters button[aria-pressed=true]{background:#984529}
+@media (prefers-color-scheme: dark) {
+  .library {background:#101114;color:#f4f4f5}
+  .library input::placeholder {color:#aeb4c2;opacity:1}
+  .filters button,.tools button {background:#24252b;border-color:#393b44}
+  .filters button[aria-pressed=true],.tools button:last-child {background:#5145c5;color:white}
+  .dock {background:#191a20f5;border-color:#383940;color:#d4d4dc}
+  .dock button[aria-pressed=true] {color:#ff997c}
+  .card {
+    color:#f5f5fa;
+    background:#24252b;
+    background:color-mix(in srgb,var(--ink) 24%,#191a20);
+    border-color:#ffffff24;
+  }
+  .label,.preview>div[style] {color:color-mix(in srgb,var(--ink) 32%,white)!important}
+  .preview tr:first-child {background:#ffffff15}
+  .preview td {border-color:#ffffff30}
+  .preview p {background:repeating-linear-gradient(transparent 0 22px,#ffffff17 22px 23px)}
+  .preview progress {accent-color:#63deb4}
+  .preview polyline {stroke:#cabaff}
+  .preview [role=img] {filter:invert(1) hue-rotate(180deg)}
+  .card select {background:#191a20;color:#fafafa;border:1px solid #ffffff40}
+}

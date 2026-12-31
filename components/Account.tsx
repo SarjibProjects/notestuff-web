@@ -1,4 +1,6 @@
 "use client";
+import LocationFields from "./LocationFields";
+import {formLocations} from "@/lib/locations";
 import {useState,type FormEvent} from "react";
 import {Eye,EyeOff,Sun,StickyNote,ArrowRight,LoaderCircle,MailCheck} from "lucide-react";
 import {supabase} from "@/lib/supabase";
@@ -76,7 +78,9 @@ export default function Account({product,recovering,finish}:{product:Product;rec
        if(!full_name)return fail("Enter your name.");
        const issue=await checkHandle(username);
        if(issue)return fail(issue);
-       const {data,error}=await supabase.auth.signUp({email:target,password,options:{emailRedirectTo:redirect,data:{full_name,username}}});
+       const locations=formLocations(form,true);
+       if(!locations)return fail("Enter both countries and cities.");
+       const {data,error}=await supabase.auth.signUp({email:target,password,options:{emailRedirectTo:redirect,data:{full_name,username,...locations}}});
        if(error && error.code!=="user_already_exists" && error.code!=="email_exists")throw error;
        if(error || (!data.session && data.user?.identities?.length===0)){
          email(target);
@@ -119,6 +123,7 @@ export default function Account({product,recovering,finish}:{product:Product;rec
      {registering&&<>
       <label className="block">Full name<input className={field+" mt-1.5"} required name="name" autoComplete="name" maxLength={100}/></label>
       <div><label>Username<input className={field+" mt-1.5"} name="handle" autoComplete="username" autoCapitalize="none" spellCheck={false} autoCorrect="off" required maxLength={30} value={handle} onChange={e=>setHandle(e.target.value)}/></label><UsernameHint value={handle}/></div>
+      <LocationFields/>
      </>}
      {(registering||mode==="forgot")&&<label className="block">Email<input className={field+" mt-1.5"} name="email" type="email" autoComplete="email" autoCapitalize="none" required value={address} onChange={e=>email(e.target.value)}/></label>}
      {signing&&<label className="block">Username or email<input className={field+" mt-1.5"} name="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={login} onChange={e=>setLogin(e.target.value)}/></label>}

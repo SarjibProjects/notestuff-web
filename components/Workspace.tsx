@@ -18,6 +18,7 @@ const NoteTree=dynamic(()=>import("@/components/NoteTree"));
 import type {Category,Summary} from "@/lib/noteKinds";
 const Notebook=dynamic(()=>import("@/components/Notebook"));
 import { useState, useEffect, useRef } from "react";
+import {accountLocations} from "@/lib/locations";
 import Profile,{Avatar} from "@/components/Profile";
 import {MoodHistory,MoodInbox,useMoodInbox} from "@/components/MoodActivity";
 import Account from "./Account";
@@ -26,6 +27,8 @@ import {products,noteLink,type Product} from "@/lib/products";
 
 const Canvas=dynamic(()=>import("@/components/Canvas"),{ssr:false,loading:()=> <p className="p-4">Opening canvas…</p>});
 import { Bell, Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
+import Calculator from "./Calculator";
+import {Calculator as CalculatorIcon} from "lucide-react";
 import Reminders from "./Reminders";
 import {supabase,isDemo,recoveryRedirect} from "@/lib/supabase";
 
@@ -60,8 +63,11 @@ export default function Workspace({product}:{product:Product}) {
 
 
   const [loading, setLoading] = useState(true);
+  const [calculator,setCalculator]=useState(false);
+  useBack(calculator,()=>setCalculator(false),21);
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedHandle, setSavedHandle] = useState<{id:string;username:string}|null>(null);
+  const [origin,setOrigin]=useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [categoryFilter,chooseCategory]=useState<Category|null>(null);
 
@@ -169,8 +175,9 @@ export default function Workspace({product}:{product:Product}) {
   const [recovering,recover]=useState(false);
   useEffect(() => {
     let active=true;
-    const accept=(account:{id:string;email?:string;user_metadata?:Record<string,any>})=>{
+    const accept=(account:{id:string;created_at?:string;email?:string;user_metadata?:Record<string,any>})=>{
       setDisplayName(account.user_metadata?.full_name||account.user_metadata?.username||account.email?.split("@")[0]||"Someone");
+      setOrigin(accountLocations(account).origin_country);
       setUserId(account.id);
       setIsLoggedIn(true);
       setLoading(false);
@@ -614,6 +621,12 @@ export default function Workspace({product}:{product:Product}) {
     requestReminder({id:note.id,title:note.title||"Untitled"});
     openReminders();
   };
+  const toolsMenu=!journalOnly&&<section aria-label="Tools" className="mt-3 border-t border-zinc-200 dark:border-zinc-700 pt-3">
+    <h2 className="px-3 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Tools</h2>
+    <button className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={()=>{setMenuOpen(false);setCalculator(true)}}>
+      <CalculatorIcon size={18}/>Calculator
+    </button>
+  </section>;
   const reminderLink=!journalOnly&&<button type="button" onClick={openReminders} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={18}/>Reminders</button>;
   const libraryTree=<NoteTree key="notes" notes={notes} active={space==="notes"} current={currentNoteId}
     browse={kind=>go(()=>{chooseCategory(kind);setSpace("notes");setMenuOpen(false);setView("notes");void loadNotesList()})}
@@ -669,6 +682,7 @@ export default function Workspace({product}:{product:Product}) {
               </button>
             );
           })}
+          {toolsMenu}
         </nav>
         <div className="p-3 border-t space-y-1">
           {profileButton}
@@ -715,7 +729,7 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {(isDemo||userId)&&!journalOnly&&<Reminders request={reminderNote} counts={setNoteCounts}
+            {(isDemo||userId)&&!journalOnly&&<Reminders allowNepali={origin==="NP"} request={reminderNote} counts={setNoteCounts}
               noteTitle={id=>notes.find(n=>n.id===id)?.title||"Open note"}
               visit={id=>{
                 const note=notes.find(n=>n.id===id);
@@ -751,6 +765,7 @@ export default function Workspace({product}:{product:Product}) {
                     </button>
                   );
                 })}
+                {toolsMenu}
               </div>
               <div className="p-3 border-t">
                 <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 text-left">
@@ -1006,7 +1021,9 @@ export default function Workspace({product}:{product:Product}) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[120] flex justify-center">
         {profileSavedAt>0&&<div className="rounded-full bg-emerald-800 text-white px-5 py-3 text-sm font-semibold shadow-lg">✓ Profile saved</div>}
       </div>
-      {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo)=>{
+      {calculator&&<Calculator close={()=>setCalculator(false)}/>}
+      {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo,country)=>{
+        setOrigin(country);
         setDisplayName(name);setAvatars(old=>({...old,[userId]:photo}));
         showSettings(false);setProfileSavedAt(Date.now());
       }}/>}

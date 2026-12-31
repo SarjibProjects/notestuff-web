@@ -130,12 +130,12 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{setMode("notes");if(choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
     </div>
     <div className={styles.grid+(list?" "+styles.list:"")}>
-      {children.map(p=><button key={p} className="flex items-center gap-3 rounded-2xl p-4 text-left bg-amber-50 text-amber-900 ring-1 ring-amber-200" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>)}
+      {children.map(p=><button key={p} className="flex items-center gap-3 rounded-2xl p-4 text-left bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-800 ring-1 ring-amber-200" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>)}
       {mode!=="folders"&&shown.map(n=>{
         const type=category(n),[,color,background]=paint[type];
         const [Icon]=paint[type], star=stars.includes(n.id);
         const paper=type==="Meeting notes"||n.first==="sticky"?"linear-gradient(-45deg,#efcf62 16px,#fff1b2 17px)":type==="Freeform"&&n.first==="text"?"#f7ecde":type==="Flowchart"?"#fde5de":background;
-        return <article key={n.id} className={styles.card} style={{background:paper}}>
+        return <article key={n.id} className={styles.card} style={{"--paper":paper,"--ink":color} as React.CSSProperties}>
           <div className="flex items-center">
             <span className={styles.label} style={{color}}><Icon size={16}/>{type}</span>
             <button className="p-2" aria-label={"Favorite "+n.title} aria-pressed={star} onClick={()=>toggle(n.id)}><Star size={17} fill={star?"#ffbf44":"none"}/></button>
@@ -156,7 +156,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
             if(e.target.value) locations[n.id]=e.target.value; else delete locations[n.id];
             options(null);void persist({...tree,locations});
           }}><option value="">My Notes</option>{Object.entries(tree.folders).map(([id,p])=><option key={id} value={id}>{p}</option>)}</select>
-        </label><button className="relative z-10 py-3 text-sm font-medium text-red-600" onClick={()=>{options(null);remove?.(n)}}>Delete note</button></>}
+        </label><button className="relative z-10 py-3 text-sm font-medium text-red-600 dark:text-red-300" onClick={()=>{options(null);remove?.(n)}}>Delete note</button></>}
       </article>})}
     </div>
     {loading || busy && !error ? <p>Loading…</p> : (mode==="folders"||!shown.length) && !children.length && <p>{q ? "No matches." : "No notes here yet."}</p>}
