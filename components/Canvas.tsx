@@ -1,6 +1,7 @@
 "use client";
 import drawer from "./NoteDrawer.module.css";
 import {PanelLeftOpen,PanelLeftClose} from "lucide-react";
+import type {PaperSelection} from "./PaperField";
 import PaperEditor,{PaperTools} from "./PaperEditor";
 import type {PaperNote} from "../lib/templates";
 import {Calculator as CalculatorIcon} from "lucide-react";
@@ -243,6 +244,23 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
 
   const [mounted, setMounted] = useState(false);
   const [size, setSize] = useState({ width: 800, height: 500 });
+  const [selectionRange,selectRange]=useState<PaperSelection|null>(null);
+  const [captured,capture]=useState<PaperSelection|null>(null);
+  function captureWords(button:HTMLButtonElement){
+    const selection=window.getSelection();
+    const range=selection?.rangeCount?selection.getRangeAt(0):null;
+    if(!range){capture(selectionRange);return}
+    const editor=button.closest("[data-note-editor]");
+    const field=Array.from(editor?.querySelectorAll<HTMLElement>("[data-paper-field]")??[])
+      .find(el=>el.contains(range.startContainer)&&el.contains(range.endContainer));
+    if(!field){capture(selectionRange);return}
+    if(range.collapsed){capture(null);return}
+    const prefix=range.cloneRange();
+    prefix.selectNodeContents(field);
+    prefix.setEnd(range.startContainer,range.startOffset);
+    const from=prefix.toString().length;
+    capture({field:field.dataset.paperField==="body"?"body":"heading",text:field.textContent??"",from,to:from+range.toString().length});
+  }
   const [diagramPanel,setDiagramPanel]=useState<HTMLDivElement|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
   function collapse(){setDrawerOpen(false);setShowShapes(false)}
@@ -1474,7 +1492,9 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
 
 
       <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 p-1.5 bg-white dark:bg-zinc-900 text-sm">
-        <button type="button" aria-expanded={drawerOpen} aria-controls="note-tools" onClick={()=>drawerOpen?collapse():setDrawerOpen(true)}
+        <button type="button" aria-expanded={drawerOpen} aria-controls="note-tools"
+          onPointerDown={e=>{if(!drawerOpen&&paper)captureWords(e.currentTarget)}}
+          onClick={e=>{if(drawerOpen)collapse();else{if(!e.detail&&paper)captureWords(e.currentTarget);setDrawerOpen(true)}}}
           className="flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold px-3 min-h-11">
           {drawerOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}Tools
         </button>
@@ -1488,7 +1508,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
         <aside id="note-tools" aria-label="Note tools" className={drawer.panel} onKeyDown={e=>{if(e.key==="Escape")collapse()}}>
           <header><strong>{kind} tools</strong><button aria-label="Collapse tools" onClick={collapse}><PanelLeftClose size={19}/></button></header>
           {paper&&canEdit&&<><h3>Notebook style</h3>
-          <PaperTools page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
+          <PaperTools selection={captured} finish={()=>{selectRange(null);collapse()}} page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
         {canEdit && selectedTable && (
           <div className={drawer.table}><h3>Table</h3>
             <button className="text-sm px-2" onClick={()=>{collapse();editCaption(selectedTable)}}>Edit title</button>
@@ -1692,7 +1712,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
             onClick={()=>setObjects(prev=>prev.length?prev:build(title==="Mermaid"?"Mermaid":"Flowchart",[],false))}>
             Open {title} tools
           </button>}
-        {paper?<PaperEditor key={paper.id} page={paper} editable={canEdit} change={patch=>{
+        {paper?<PaperEditor select={selectRange} key={paper.id} page={paper} editable={canEdit} change={patch=>{
           if(canEdit)setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o));
         }}/>:studio?<DiagramEditor panel={diagramPanel} collapse={collapse} key={studio.id} note={studio} editable={canEdit} change={(field,value)=>{
           if(!canEdit)return;

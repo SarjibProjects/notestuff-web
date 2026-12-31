@@ -18,7 +18,8 @@ export function total(rows:Cell[][],column:number){
 }
 
 export type DiagramNote={id:string;type:"mermaid"|"flowchart";x:number;y:number;source:string;notes:string;tools?:string};
-export type PaperNote={id:string;type:"paper";x:number;y:number;heading:string;body:string;font:string;theme:string;ink:string};
+export type FontRun={from:number;to:number;font:string};
+export type PaperNote={headingFonts?:FontRun[];bodyFonts?:FontRun[];id:string;type:"paper";x:number;y:number;heading:string;body:string;font:string;theme:string;ink:string};
 export function build(kind:Kind,specs:Spec[],across:boolean){
   if(kind==="Text"){
     const page:PaperNote={id:crypto.randomUUID(),type:"paper",x:0,y:0,heading:"",body:"",font:"Handwritten",theme:"Auto",ink:""};

@@ -7,16 +7,13 @@ import type {CSSProperties} from "react";
 import type {PaperNote} from "../lib/templates";
 import styles from "./PaperEditor.module.css";
 
-const fonts = new Map([
-  ["Handwritten","Kalam, cursive"],["Cursive","'Dancing Script', cursive"],
-  ["Sketch","Caveat, cursive"],["Typewriter","'Special Elite', monospace"],
-  ["Classic","Georgia, serif"],["Modern","Arial, sans-serif"]
-]);
+import PaperField,{fonts,fontSize,paperDoc,formatRange,type PaperSelection} from "./PaperField";
 const themes=["Auto","Ivory","Cloud","Sage","Rose","Lavender","Midnight"];
 const inks=["Graphite","Blue","Plum","Forest","Berry","Sepia"];
 type Changes=Partial<Omit<PaperNote,"type"|"id"|"x"|"y">>;
 
-export default function PaperEditor({page,editable,change}:{
+export default function PaperEditor({page,editable,change,select}:{
+  select?:(selection:PaperSelection|null)=>void;
   page:PaperNote;editable:boolean;change:(patch:Changes)=>void
 }){
   const theme=themes.includes(page.theme)?page.theme:"Auto";
@@ -24,27 +21,38 @@ export default function PaperEditor({page,editable,change}:{
   const font=fonts.has(page.font)?page.font:"Handwritten";
   const style={
     "--writing":fonts.get(font),
-    "--size":font==="Sketch"?"26px":font==="Cursive"?"23px":font==="Handwritten"?"20px":"17px",
+    "--size":fontSize(font),
     "--ink":"var(--"+ink+")"
   } as CSSProperties;
   return <section className={styles.desk} data-theme={theme} style={style} aria-label="Text notebook">
     <div className={styles.page}>
-      <input data-inline-editor="" aria-label="Heading" placeholder="Heading" value={page.heading}
-        readOnly={!editable} onChange={e=>change({heading:e.target.value})}/>
-      <textarea data-inline-editor="" aria-label="Notebook text" placeholder="Start writing…" value={page.body}
-        readOnly={!editable} onChange={e=>change({body:e.target.value})}/>
+      <PaperField field="heading" className={styles.heading} editable={editable} select={select}
+        text={page.heading} runs={page.headingFonts} update={(heading,headingFonts)=>change({heading,headingFonts})}/>
+      <PaperField field="body" className={styles.body} editable={editable} select={select}
+        text={page.body} runs={page.bodyFonts} update={(body,bodyFonts)=>change({body,bodyFonts})}/>
     </div>
   </section>
 }
 
-export function PaperTools({page,change}:{page:PaperNote;change:(patch:Changes)=>void}){
+export function PaperTools({page,change,selection,finish}:{selection?:PaperSelection|null;finish?:()=>void;page:PaperNote;change:(patch:Changes)=>void}){
   const theme=themes.includes(page.theme)?page.theme:"Auto";
   const ink=inks.includes(page.ink)?page.ink:inks[0];
   const font=fonts.has(page.font)?page.font:"Handwritten";
+  const range=selection&&selection.text===page[selection.field]?selection:null;
+  function styleFont(name:string){
+    if(selection&&!range)return;
+    if(!range){change({font:name});return}
+    const key=range.field==="body"?"bodyFonts":"headingFonts";
+    change({[key]:formatRange(paperDoc(range.text,page[key]),range.from,range.to,name)});
+    finish?.();
+  }
   return <div className={styles.tools}>
-      <label><Type size={16}/>Font<select aria-label="Font" value={font} onChange={e=>change({font:e.target.value})}>
+      {range&&<p className="truncate text-sm font-semibold">Selection · “{range.text.slice(range.from,range.to)}”</p>}
+      <label><Type size={16}/>Font<select aria-label="Font" disabled={!!selection&&!range} value={range?"":font} onChange={e=>styleFont(e.target.value)}>
+        {range&&<><option disabled value="">Choose font</option><option value="default">Use note default</option></>}
         {Array.from(fonts,([name,family])=><option key={name} style={{fontFamily:family}}>{name}</option>)}
       </select></label>
+      <p className="text-xs opacity-75">{selection&&!range?"Text changed. Select the words again.":range?"Only the selected text will change.":"Select text before opening Tools to style individual words."}</p>
       <label><PenLine size={16}/>Ink<select aria-label="Ink color" value={ink} onChange={e=>change({ink:e.target.value})}>
         {inks.map(name=><option key={name}>{name}</option>)}
       </select></label>
