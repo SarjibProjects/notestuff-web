@@ -1,5 +1,7 @@
 "use client";
 import {notifyUser,promptUser,confirmAction} from "@/components/AppDialog";
+import daily from "./Daily.module.css";
+import {RefreshCw,Search,LockKeyhole,CalendarDays as DayIcon} from "lucide-react";
 import dynamic from "next/dynamic";
 import {useLibrary} from "@/lib/notes/useLibrary";
 import {useSocialFeed} from "@/lib/myday/useSocialFeed";
@@ -139,6 +141,7 @@ export default function Workspace({product}:{product:Product}) {
   const [dayImage, setDayImage] = useState<string | null>(null);
 
   // Keep the cached shell deterministic. Resolve today's date only in the browser.
+  const [searchFeed,setSearchFeed]=useState(false);
   const [pastFilter,filterPast]=useState<ReturnType<typeof initialFilter>>({query:"",period:"all",date:""});
 
   useEffect(()=>{
@@ -851,22 +854,17 @@ export default function Workspace({product}:{product:Product}) {
           )}
 
           {space === "myday" && (
-            <div className="h-full overflow-auto bg-zinc-100 dark:bg-zinc-950 flex justify-center p-4 md:p-8">
-              <div className="w-full max-w-lg">
-                <div className="mb-3">
-                  <div ref={dayTop} className="flex items-center justify-between">
-                    <h2 className="text-xl font-bold tracking-tight">My Day</h2>
-                    {dayReady&&<span className="text-xs text-zinc-500">{dayDate===today?"Today · ":""}{dayDate}</span>}
+            <div className={daily.page}>
+              <div className={daily.layout}>
+                <section className={daily.entry}>
+                  <div ref={dayTop} className={daily.date}>
+                    <DayIcon size={18}/>
+                    <h2>{dayDate===today?"Today":""}{dayDate===today?" · ":""}{dayDate&&new Date(dayDate+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</h2>
+                    {dayReady&&<span>{shareToSocial?<Users size={14}/>:<LockKeyhole size={14}/>}{shareToSocial?"Friends":"Private"}</span>}
                   </div>
-                  {dayReady&&dayDate!==today&&<button className="text-sm text-indigo-500 mt-2" onClick={()=>void loadMyDay()}>Back to today</button>}
-                </div>
-
-                  {isDemo&&<button onClick={()=>setTour(true)} className="text-left w-full rounded-xl px-3 py-2 mb-2 text-xs bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">You’re exploring as Maya. Edits reset on refresh. <b>Take a tour →</b></button>}
-                  <div className="text-xs mb-2" role="status">{dayStatus}</div>
-                  {dayReady&&userId&&<MoodHistory key={userId+dayDate} me={userId} date={dayDate} revision={moodRevision}/>}
-                  {dayReady&&shareToSocial&&<div className="text-xs mb-2">
-                    Friends can see this day and receive mood updates. Attached notes stay private.
-                  </div>}
+                  {dayReady&&dayDate!==today&&<button className="text-sm text-indigo-500 mb-2" onClick={()=>void loadMyDay()}>Back to today</button>}
+                  {dayStatus&&<div className="text-xs mb-2" role="status">{dayStatus}</div>}
+                  {dayReady&&shareToSocial&&<p className={daily.notice}>Friends see saved changes and mood updates. Attached notes stay private.</p>}
                   {snack>0 && <div role="status" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] rounded-full shadow-xl bg-zinc-950 text-white text-sm py-3 px-5 whitespace-nowrap"><span className="text-emerald-300 mr-2">✓</span>Day saved</div>}
                   {clearing?<p>Clearing day…</p>:dayReady?<Studio notes={notes} noteHref={journalOnly?id=>noteLink(isDemo?"/myday/demo":"/myday",id):undefined} openNote={id=>{
                     const note=notes.find(n=>n.id===id);
@@ -881,10 +879,12 @@ export default function Workspace({product}:{product:Product}) {
                       if(save)void saveMyDay(patch);else dayMessage("Editing…");
                     }}/>:dayStatus?<button onClick={()=>void loadMyDay(dayDate)}>Retry</button>:<p>Loading postcard…</p>}
 
-                  {/* Share toggle */}
-                  <div className="mt-3 py-4 border-y border-zinc-200 dark:border-zinc-700 flex items-center justify-between">
-                    <span className="text-sm font-medium flex items-center gap-1.5">
-                      Share to Social
+                </section>
+                <div className={daily.side}>
+                  <section className={daily.sharing}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold flex items-center gap-2">
+                      <Users size={17}/>Share to Social
                     </span>
                     <button role="switch" aria-label="Make My Day public" aria-checked={shareToSocial} disabled={publishing||!dayReady}
                       onClick={() => {
@@ -901,12 +901,15 @@ export default function Workspace({product}:{product:Product}) {
                     </button>
                   </div>
 
-                <div className="text-xs mt-2 mb-4 leading-5 text-slate-500 dark:text-zinc-400">
-                 {shareToSocial?<><p className="text-amber-700 dark:text-amber-300">Saved edits and restored versions update this post automatically. Turn sharing off before making private edits.</p>
+                <div className={daily.notice}>
+                 {shareToSocial?<><p className="text-amber-700 dark:text-amber-300">Restored versions are shared too. Turn sharing off before making private edits.</p>
                  <button className="font-semibold text-indigo-500 py-2" disabled={publishing||!dayReady} onClick={()=>void confirmShare()}>Sync now</button></>:
-                 "Private by default. Sharing makes your post, photos and location visible to your accepted friends on Social."}
+                 "Only you can see this day. Sharing includes your photos and location."}
                 </div>
-                {dayReady&&<button className="text-sm text-red-600 dark:text-red-400 mb-4 py-2" disabled={clearing||publishing} onClick={()=>clearDay()}>Delete day</button>}
+                </section>
+                <section className={daily.history}>
+                  <h3>Journal history</h3>
+                  {dayReady&&userId&&<MoodHistory key={userId+dayDate} me={userId} date={dayDate} revision={moodRevision}/>}
                 {dayReady&&<details className="py-3 border-y border-slate-200 dark:border-zinc-700">
                  <summary className="cursor-pointer font-medium text-sm">Version history · {versions.length}</summary>
                  {!versions.length&&<p className="text-xs py-2">Earlier versions will appear here after you edit a saved day.</p>}
@@ -961,6 +964,9 @@ export default function Workspace({product}:{product:Product}) {
                   </div>
                 </details>
 
+                </section>
+                {dayReady&&<button className={daily.remove} disabled={clearing||publishing} onClick={()=>clearDay()}><Trash2 size={14}/>Delete day</button>}
+                </div>
                 {viewingHistory && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setViewingHistory(null)}>
                     <div className="bg-white dark:bg-zinc-900 rounded-2xl p-5 max-w-sm w-full mx-4 max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -978,18 +984,20 @@ export default function Workspace({product}:{product:Product}) {
           )}
 
           {space === "social" && (
-            <div ref={feedBox} className="h-full overflow-auto p-4 md:p-6">
-              <div className="max-w-lg mx-auto">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-xl font-bold">Friends feed</h2>
-                  <button title="Create a My Day postcard" onClick={()=>setSpace("myday")} className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800"><Plus size={20} /></button>
+            <div ref={feedBox} className={daily.page}>
+              <div className={daily.layout}>
+                <div className={daily.feedHead}>
+                  <h2>Friends feed</h2>
+                  <button aria-label="Search feed" title="Search feed" aria-expanded={searchFeed} onClick={()=>setSearchFeed(v=>!v)}><Search size={17}/></button>
+                  <button aria-label="Refresh feed" title="Refresh feed" onClick={loadSocialFeed}><RefreshCw size={16}/></button>
+                  <button title="Create a My Day postcard" aria-label="Create a My Day postcard" onClick={()=>setSpace("myday")}><Plus size={18}/><span>My Day</span></button>
                 </div>
-                {friendsReady&&userId&&<Friends key={userId} me={userId} changed={()=>{setSocialPosts([]);void loadSocialFeed();inbox.retry()}}/>}
-                {userId&&<MoodInbox inbox={inbox}/>}
-                <PostSearch filter={feedFilter} change={f=>{filterFeed(f);limitFeed(50)}}/>
-
-                <button className="text-sm text-indigo-500 mb-3" onClick={loadSocialFeed}>Refresh feed</button>
-                {hasMore && <button className="ml-4 text-sm text-indigo-500" onClick={()=>limitFeed(n=>n+50)}>Show older posts</button>}
+                <div className={daily.network}>
+                  {friendsReady&&userId&&<Friends key={userId} me={userId} changed={()=>{setSocialPosts([]);void loadSocialFeed();inbox.retry()}}/>}
+                  {userId&&<MoodInbox inbox={inbox}/>}
+                </div>
+                <div className={daily.feed}>
+                {(searchFeed||feedFilter.query||feedFilter.period!=="all")&&<PostSearch filter={feedFilter} change={f=>{filterFeed(f);limitFeed(50)}}/>}
                 {syncError && <p role="alert" className="text-sm text-red-500">{syncError}</p>}
                 {feedError && <p role="alert">{feedError}</p>}
                 {socialLoading && <div className="text-center text-zinc-400 py-8">Loading feed…</div>}
@@ -1001,8 +1009,8 @@ export default function Workspace({product}:{product:Product}) {
                     const name = post.user_id === userId ? displayName || "You" : post.content?.author || "Member";
                     const time = new Date(post.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
                     return (
-                      <div key={post.id} data-feed-post={post.id} className="bg-white dark:bg-zinc-900 rounded-xl border p-4">
-                        <div className="flex items-center gap-3 mb-3">
+                      <div key={post.id} data-feed-post={post.id} className={daily.post}>
+                        <div className={daily.author}>
                           <Avatar name={name} src={avatars[post.user_id]}/>
                           <div>
                             <div className="font-medium text-sm">{name}</div>
@@ -1010,7 +1018,7 @@ export default function Workspace({product}:{product:Product}) {
                           </div>
                         </div>
                         {post.type === "myday" ? (
-                          <div className="-mx-4">
+                          <div className={daily.content}>
                             <Postcard active={audiblePost===post.id} template={post.content?.template} note={post.content?.note}
                               mood={post.content?.mood} date={post.content?.date} weather={post.content?.weather} image={post.content?.day||post.image_url}/>
                             {post.user_id===userId&&<button className="mx-4 text-sm font-medium text-indigo-500" onClick={()=>{jumpDate.current=post.content?.date||post.created_at.slice(0,10);setSpace("myday")}}>Edit day & photos</button>}
@@ -1019,12 +1027,12 @@ export default function Workspace({product}:{product:Product}) {
                           {post.title && <p className="text-sm font-medium mb-2">{post.title}</p>}
                           {post.image_url && <img src={post.image_url} alt="Canvas" className="w-full rounded-lg mb-3 object-contain" />}
                         </>}
-                        <div className="flex items-center gap-4 text-zinc-500 text-sm">
-                          <button onClick={() => toggleLike(post.id)} className={`flex items-center gap-1 hover:text-red-500 ${likedPosts.has(post.id) ? "text-red-500" : ""}`}>
-                            <Heart size={16} fill={likedPosts.has(post.id) ? "currentColor" : "none"} /> {post.like_count || 0}
+                        <div className={daily.reactions}>
+                          <button aria-pressed={likedPosts.has(post.id)} onClick={() => toggleLike(post.id)} className={`flex items-center gap-1 hover:text-red-500 ${likedPosts.has(post.id) ? "text-red-500" : ""}`}>
+                            <Heart size={16} fill={likedPosts.has(post.id) ? "currentColor" : "none"} /> Like · {post.like_count || 0}
                           </button>
-                          <button onClick={() => { setOpenComments(openComments === post.id ? null : post.id); }} className="flex items-center gap-1 hover:text-indigo-500">
-                            <MessageCircle size={16} /> {post.comment_count || 0}
+                          <button aria-expanded={openComments===post.id} onClick={() => { setOpenComments(openComments === post.id ? null : post.id); }} className="flex items-center gap-1 hover:text-indigo-500">
+                            <MessageCircle size={16} /> Reply · {post.comment_count || 0}
                           </button>
                           <button title="Share post" onClick={async ()=>{
                             const text=[post.title,post.content?.note,post.image_url?.startsWith("https://")?post.image_url:""].filter(Boolean).join("\n");
@@ -1038,6 +1046,8 @@ export default function Workspace({product}:{product:Product}) {
                       </div>
                     );
                   })}
+                </div>
+                {hasMore&&<button className="w-full text-sm text-indigo-500 py-4" onClick={()=>limitFeed(n=>n+50)}>Show older posts</button>}
                 </div>
 
               </div>

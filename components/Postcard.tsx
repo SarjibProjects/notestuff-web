@@ -100,6 +100,7 @@ export default function Postcard({active,template,note="",image,mood,weather,dat
  const color=rgb?(rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.22?"#10131b":"#ffffff"):ink;
  const background=tint?"linear-gradient("+tint+"df,"+tint+"e8),"+base:base;
  const [full,view]=useState<string>();
+ const [failedPhotos,markFailed]=useState<string[]>([]);
  const board=useRef<HTMLDivElement>(null);
  const clip="stamp"+useId().replace(/[^a-z0-9_-]/gi,"");
  const holder=useRef<HTMLDivElement>(null);
@@ -173,12 +174,12 @@ export default function Postcard({active,template,note="",image,mood,weather,dat
     <span>{mark} {date||name}</span><span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 capitalize tracking-normal text-sm font-medium" style={{backgroundColor:color+"16"}}><MoodSticker mood={mood||"neutral"} size={32}/>{mood}</span>
    </div>
    {d.photos.length>0 && <div className="grid grid-cols-2 gap-1.5 mb-3">
-    {d.photos.map((src,i)=><button type="button" key={i} onClick={()=>view(src)} className={i===0&&d.photos.length%2?"col-span-2":""}>
-     <img alt={"Photo "+(i+1)} src={src} loading="lazy" className="w-full object-cover" style={{aspectRatio:d.photos.length===1?"4/3":i===0&&d.photos.length%2?"2/1":"1",borderRadius:template==="film"?0:8}}/>
+    {d.photos.map((src,i)=><button type="button" key={i} onClick={()=>failedPhotos.includes(src)?markFailed(prev=>prev.filter(v=>v!==src)):view(src)} className={i===0&&d.photos.length%2?"col-span-2":""}>
+     {failedPhotos.includes(src)?<span className="flex items-center justify-center gap-1.5 py-3 text-sm rounded-lg bg-black/10"><Images size={16}/>Retry photo</span>:<img onError={()=>markFailed(prev=>prev.includes(src)?prev:[...prev,src])} alt={"Photo "+(i+1)} src={src} loading="lazy" className="w-full object-cover" style={{aspectRatio:d.photos.length===1?"4/3":i===0&&d.photos.length%2?"2/1":"1",borderRadius:template==="film"?0:8}}/>}
     </button>)}
    </div>}
    {!!d.photos.length&&<hr className="my-4 border-t" style={{borderColor:color+"55"}}/>}
-   <div className="relative min-h-28 text-lg leading-relaxed whitespace-pre-wrap break-words">
+   <div className={"relative text-lg leading-relaxed whitespace-pre-wrap break-words "+(onEdit?"min-h-24":"min-h-10")}>
     <p style={{visibility:onEdit?"hidden":"visible"}}>{note+"\u200b"}</p>
     {onEdit&&<textarea aria-label="My Day message" className="absolute inset-0 w-full h-full resize-none overflow-hidden bg-transparent p-0 border-0 placeholder:text-current placeholder:opacity-60" style={{color,font:"inherit",lineHeight:"inherit",overflowWrap:"break-word"}} placeholder="What made today yours?" value={note} onChange={e=>onEdit(e.target.value)} onBlur={onSave}/>}
    </div>
@@ -270,19 +271,19 @@ export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteH
  const tools=[["Photos",Images],["Design",Palette],["Music",Music],["Stickers",Sticker],["Details",SlidersHorizontal]] as const;
  return <div className="space-y-3 text-sm">
   <div className="flex items-center justify-between">
-   <span className="font-medium">Mood</span>
-   <button type="button" onMouseDown={e=>e.preventDefault()} disabled={busy} className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 shadow-md shadow-indigo-500/20 hover:brightness-110 active:scale-95 disabled:opacity-50" onClick={saveDay}><Save size={16}/>Save day</button>
+   <span className="font-semibold">How are you feeling?</span>
+   <button type="button" onMouseDown={e=>e.preventDefault()} disabled={busy} className="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white bg-indigo-600 shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50" onClick={saveDay}><Save size={16}/>Save day</button>
   </div>
   <div role="group" aria-label="Mood" className="grid grid-cols-5 gap-1">
    {feelings.map(([label,Icon],i)=>{
     const id=label.toLowerCase(),active=mood===id;
     return <button type="button" key={id} aria-pressed={active} onClick={()=>{showMore(false);update({mood:id})}}
-     className="flex flex-col items-center gap-1.5 rounded-2xl py-2 text-xs transition active:scale-95" style={{background:active?tones[i]+"20":undefined,fontWeight:active?700:400}}>
-     <MoodSticker mood={id} size={44}/>{label}
+     className="flex flex-col items-center gap-1 rounded-xl py-1 text-xs transition active:scale-95" style={{background:active?tones[i]+"20":undefined,fontWeight:active?700:400}}>
+     <MoodSticker mood={id} size={33}/>{label}
     </button>
    })}
-   <button type="button" aria-label="More moods" aria-expanded={more} onClick={()=>showMore(!more)} className={"flex flex-col items-center gap-1.5 rounded-2xl py-2 text-xs "+(other||more?"bg-indigo-500/15 font-semibold":"")}>
-    <span className="rounded-full p-2 bg-indigo-500/10"><Ellipsis size={24}/></span><span className="max-w-full truncate">{other||"More"}</span>
+   <button type="button" aria-label="More moods" aria-expanded={more} onClick={()=>showMore(!more)} className={"flex flex-col items-center gap-1 rounded-xl py-1 text-xs "+(other||more?"bg-indigo-500/15 font-semibold":"")}>
+    <span className="rounded-full p-2 bg-indigo-500/10"><Ellipsis size={17}/></span><span className="max-w-full truncate">{other||"More"}</span>
    </button>
   </div>
   {more&&<div className="grid grid-cols-3 gap-1 rounded-xl border p-2">{extras.map(label=><button key={label} aria-pressed={label===other} className={"rounded-lg text-xs py-2 "+(other===label?selected:"hover:bg-indigo-500/10")} onClick={()=>{update({mood:label.toLowerCase()});showMore(false)}}><span className="flex flex-col items-center gap-1"><MoodSticker mood={label}/>{label}</span></button>)}</div>}
