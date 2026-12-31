@@ -1100,7 +1100,7 @@ export default function Workspace({product}:{product:Product}) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[120] flex justify-center">
         {profileSavedAt>0&&<div className="rounded-full bg-emerald-800 text-white px-5 py-3 text-sm font-semibold shadow-lg">✓ Profile saved</div>}
       </div>
-      {gamesOpen&&userId&&<Games key={userId} close={()=>setGamesOpen(false)}/>}
+      {gamesOpen&&userId&&<Games key={userId} account={userId} close={()=>setGamesOpen(false)}/>}
       {calculator&&<Calculator key={userId} account={isDemo?null:userId} close={()=>setCalculator(false)}/>}
       {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo,country)=>{
         setOrigin(country);

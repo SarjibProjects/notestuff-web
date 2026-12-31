@@ -38,7 +38,13 @@ const button =
   "rounded-xl px-3 py-2 font-medium text-sm bg-zinc-500/10 disabled:opacity-50";
 const card =
   "rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-3";
-export default function Games({ close }: { close: () => void }) {
+export default function Games({
+  close,
+  account = "demo",
+}: {
+  close: () => void;
+  account?: string;
+}) {
   const [rooms, setRooms] = useState<Room[]>([]),
     [friends, setFriends] = useState<{ person: string; username: string }[]>(
       [],
@@ -50,6 +56,8 @@ export default function Games({ close }: { close: () => void }) {
     [error, warn] = useState(""),
     [offline, disconnect] = useState(false);
   const sequence = useRef(0);
+  const [recording, editingVoice] = useState(false);
+  const [ludoAnimating, animateLudo] = useState(false);
   const [solo, setSolo] = useState<Solo | null>(null);
   const [computerFirst, first] = useState(false),
     [fourPlayers, four] = useState(true);
@@ -123,15 +131,17 @@ export default function Games({ close }: { close: () => void }) {
       id !== "solo" ||
       !solo ||
       solo.status !== "playing" ||
+      recording ||
+      ludoAnimating ||
       solo.turn === solo.seat
     )
       return;
     const timer = setTimeout(
       () => setSolo(playSolo(solo, computerChoice(solo))),
-      solo.kind==="Ludo"?950:550,
+      solo.kind === "Ludo" ? (solo.board.die ? 1450 : 1800) : 550,
     );
     return () => clearTimeout(timer);
-  }, [id, solo]);
+  }, [id, solo, ludoAnimating, recording]);
   function start(kind: string) {
     warn("");
     setSolo(startSolo(kind, computerFirst, fourPlayers));
@@ -221,7 +231,12 @@ export default function Games({ close }: { close: () => void }) {
             ) : room.kind === "Tic-tac-toe" ? (
               <Tic {...props} />
             ) : room.kind === "Ludo" ? (
-              <Ludo {...props} />
+              <Ludo
+                {...props}
+                account={account}
+                editingVoice={editingVoice}
+                animating={animateLudo}
+              />
             ) : (
               <Marriage key={room.rev} {...props} />
             )}
