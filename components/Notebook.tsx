@@ -3,9 +3,9 @@ import {useLongPress} from "@/lib/useLongPress";
 import NoteActions from "./NoteActions";
 import {removeFolder} from "../lib/removeFolder";
 import {useBack} from "../lib/useBack";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useImperativeHandle, type Ref } from "react";
 import styles from "./Notebook.module.css";
-import { Pencil,ArrowUp,FolderOpen,Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { Pencil,ArrowUp,FolderOpen,Trash2,Star,LayoutGrid,List,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -16,7 +16,8 @@ const parent = (path: string) => path.split("/").slice(0,-1).join("/");
 const leaf = (path: string) => path.split("/").pop();
 const inside = (item: string, path: string) => item === path || item.startsWith(path + "/");
 
-export default function Notebook({onNoteReminder,counts,onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+  mobile?:Ref<{home:()=>void;add:()=>void}>;
   onNoteReminder?:(note:Note)=>void;counts?:Record<string,number>;
   onReminders?:()=>void;
   remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number;mode?:"notes"|"folders"|"favorites"};
@@ -151,15 +152,18 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
   const action = "rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 shadow-sm px-3 py-2.5 text-sm font-medium inline-flex gap-2 items-center disabled:opacity-50";
   const restored = useRef(false);
   const here = Object.keys(tree.folders).find(k => tree.folders[k] === path);
+  useImperativeHandle(mobile,()=>({home:()=>reset("notes"),add:()=>create(here||"",active)}));
   return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{scroller.current=el;if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
     <div className="flex gap-2 items-center">
-      <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>
+      <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" aria-label="Search notes, tags and folders" placeholder="Search notes…" value={query} onChange={e=>search(e.target.value)}/></label>
+      <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Favorites" aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={20}/></button>
+      <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Folders" aria-pressed={mode==="folders"} onClick={()=>reset(mode==="folders"?"notes":"folders")}><Folder size={20}/></button>
       <button aria-label="Change layout" className="p-2" onClick={()=>setList(!list)}>{list?<LayoutGrid/>:<List/>}</button>
     </div>
     <div className="flex items-center justify-between gap-2">
       <h1 className={styles.title+" min-w-0 truncate"} title={current}>{current}</h1>
       <div className={styles.tools}>
-      {onReminders&&!path&&mode==="notes"&&<button className={styles.shortcut} aria-label="Open reminders" onClick={onReminders}><Bell size={16}/> Reminders</button>}
+
         <button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>
         <button className={action} disabled={busy} onClick={()=>create(here||"",active)}><Plus size={18}/> New note</button>
       </div>
@@ -250,13 +254,6 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
         if(id)locations[selected.id]=id;else delete locations[selected.id];
         options(null);void persist({...tree,locations});
       }}/>}
-    <div className={styles.dock}>
-      <button aria-pressed={mode==="notes"} onClick={()=>reset("notes")}><NotebookPen/>Notes</button>
-      <button aria-pressed={mode==="favorites"} onClick={()=>reset("favorites")}><Star/>Favorites</button>
-      <button aria-label="New note" onClick={()=>create(here||"",active)}><Plus size={28}/></button>
-      <button onClick={onReminders}><Bell/>Reminders</button>
-      <button aria-pressed={mode==="folders"} onClick={()=>reset("folders")}><Folder/>Folders</button>
-    </div>
   </section>;
 }
 
