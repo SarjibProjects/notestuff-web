@@ -12,7 +12,7 @@ type Item={note_id?:string|null,shared_by:string|null,id:string,title:string,due
 const rank={High:0,Medium:1,Low:2};
 const field="rounded-xl border border-zinc-400/50 px-3 py-2 bg-white dark:bg-zinc-900 min-w-0";
 const primary="rounded-xl bg-indigo-600 text-white font-semibold px-4 py-3";
-export default function Reminders({uid,visible,open,show,request,counts,noteTitle,visit}:{request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
+export default function Reminders({allowNepali,uid,visible,open,show,request,counts,noteTitle,visit}:{allowNepali:boolean,request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
  const [items,set]=useState<Item[]>([]), [error,warn]=useState("");
  const [now,tick]=useState(0), [busy,wait]=useState(false);
  const [contacts,setContacts]=useState<Contact[]>([]);
@@ -104,7 +104,7 @@ export default function Reminders({uid,visible,open,show,request,counts,noteTitl
  <button className="flex items-center gap-2 font-semibold text-sm" onClick={()=>{pane("");if(calendar)setCalendar(false);else show(false)}}><ArrowLeft size={18}/>NoteStuff</button>
  {isDemo?<span className="text-xs">Demo · Changes reset on reload</span>:<button className="flex gap-2 items-center text-sm font-semibold" onClick={()=>pane("friends")}><Users size={18}/>Friends{contacts.some(c=>!c.accepted&&c.incoming)&&<span className="rounded-full size-2 bg-rose-500"/>}</button>}
  </div></header>
- {calendar?<Calendar now={now} items={items} edit={i=>compose(i)} add={day=>{
+ {calendar?<Calendar allowNepali={allowNepali} now={now} items={items} edit={i=>compose(i)} add={day=>{
    compose(null);
    schedule(localTime(day.toISOString()).slice(0,10)+"T09:00");
  }}/>:<div className="max-w-5xl mx-auto p-4 sm:p-8 pb-24">

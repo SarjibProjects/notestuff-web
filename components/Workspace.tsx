@@ -18,6 +18,7 @@ const NoteTree=dynamic(()=>import("@/components/NoteTree"));
 import type {Category,Summary} from "@/lib/noteKinds";
 const Notebook=dynamic(()=>import("@/components/Notebook"));
 import { useState, useEffect, useRef } from "react";
+import {accountLocations} from "@/lib/locations";
 import Profile,{Avatar} from "@/components/Profile";
 import {MoodHistory,MoodInbox,useMoodInbox} from "@/components/MoodActivity";
 import Account from "./Account";
@@ -62,6 +63,7 @@ export default function Workspace({product}:{product:Product}) {
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedHandle, setSavedHandle] = useState<{id:string;username:string}|null>(null);
+  const [origin,setOrigin]=useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [categoryFilter,chooseCategory]=useState<Category|null>(null);
 
@@ -169,8 +171,9 @@ export default function Workspace({product}:{product:Product}) {
   const [recovering,recover]=useState(false);
   useEffect(() => {
     let active=true;
-    const accept=(account:{id:string;email?:string;user_metadata?:Record<string,any>})=>{
+    const accept=(account:{id:string;created_at?:string;email?:string;user_metadata?:Record<string,any>})=>{
       setDisplayName(account.user_metadata?.full_name||account.user_metadata?.username||account.email?.split("@")[0]||"Someone");
+      setOrigin(accountLocations(account).origin_country);
       setUserId(account.id);
       setIsLoggedIn(true);
       setLoading(false);
@@ -715,7 +718,7 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {(isDemo||userId)&&!journalOnly&&<Reminders request={reminderNote} counts={setNoteCounts}
+            {(isDemo||userId)&&!journalOnly&&<Reminders allowNepali={origin==="NP"} request={reminderNote} counts={setNoteCounts}
               noteTitle={id=>notes.find(n=>n.id===id)?.title||"Open note"}
               visit={id=>{
                 const note=notes.find(n=>n.id===id);
@@ -1006,7 +1009,8 @@ export default function Workspace({product}:{product:Product}) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[120] flex justify-center">
         {profileSavedAt>0&&<div className="rounded-full bg-emerald-800 text-white px-5 py-3 text-sm font-semibold shadow-lg">✓ Profile saved</div>}
       </div>
-      {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo)=>{
+      {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo,country)=>{
+        setOrigin(country);
         setDisplayName(name);setAvatars(old=>({...old,[userId]:photo}));
         showSettings(false);setProfileSavedAt(Date.now());
       }}/>}

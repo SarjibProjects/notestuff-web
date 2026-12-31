@@ -5,7 +5,7 @@ import Calendar from "../components/Calendar";
 it("retains the selected date across modes and opens reminders on the chosen day",()=>{
   const add=vi.fn();
   const day=new Date(2026,11,31,12);
-  render(<Calendar now={day.getTime()} items={[]} add={add} edit={vi.fn()}/>);
+  render(<Calendar allowNepali now={day.getTime()} items={[]} add={add} edit={vi.fn()}/>);
   const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
   click("नेपाली");
   expect(screen.getByText("पौष २०८३")).toBeInTheDocument();
@@ -19,4 +19,16 @@ it("retains the selected date across modes and opens reminders on the chosen day
   click("Next month");
   click("Today");
   expect(screen.getByRole("button",{name:day.toDateString()})).toHaveAttribute("aria-pressed","true");
+});
+
+it("hides Nepali mode for other origins even with a saved preference",()=>{
+  localStorage.setItem("calendar.mode","bs");
+  const props={now:new Date(2026,11,31).getTime(),items:[],add:vi.fn(),edit:vi.fn()};
+  const {rerender}=render(<Calendar {...props} allowNepali/>);
+  expect(screen.getByText("पौष २०८३")).toBeInTheDocument();
+  rerender(<Calendar {...props} allowNepali={false}/>);
+  expect(screen.queryByText("नेपाली")).toBeNull();
+  expect(screen.queryByText("पौष २०८३")).toBeNull();
+  expect(screen.getByText("December 2026")).toBeInTheDocument();
+  localStorage.removeItem("calendar.mode");
 });

@@ -6,13 +6,14 @@ type Entry={id:string,title:string,due_at:string,done:boolean,shared_by:string|n
 const month=(d:Date)=>d.toLocaleDateString("en-US",{month:"short",year:"numeric"});
 const control="rounded-xl px-3 min-h-11 font-semibold text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800";
 
-export default function Calendar<T extends Entry>({items,now,add,edit}:{
+export default function Calendar<T extends Entry>({items,now,add,edit,allowNepali=false}:{
+  allowNepali?:boolean;
   items:T[],now:number,add:(day:Date)=>void,edit:(item:T)=>void
 }){
   const [day,pick]=useState(()=>new Date(now));
-  const [dual,toggle]=useState(()=>localStorage.getItem("calendar.mode")==="bs");
+  const [dual,toggle]=useState(()=>allowNepali && localStorage.getItem("calendar.mode")==="bs");
   const today=new Date(now);
-  const nepali=dual && !!bs(day);
+  const nepali=allowNepali && dual && !!bs(day);
   const days=monthDays(day,nepali);
   const first=days[0],last=days[days.length-1];
   const entries=new Map<string,T[]>();
@@ -25,11 +26,11 @@ export default function Calendar<T extends Entry>({items,now,add,edit}:{
   return <main className="max-w-5xl mx-auto px-3 py-5 sm:p-8">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
       <h1 className="text-2xl font-bold tracking-tight">Calendar</h1>
-      <div className="flex bg-zinc-200 dark:bg-zinc-800 rounded-2xl p-1">
+      {allowNepali&&<div className="flex bg-zinc-200 dark:bg-zinc-800 rounded-2xl p-1">
         {["English","नेपाली"].map((name,i)=><button key={name} aria-pressed={dual===!!i}
           className="px-4 py-2 rounded-xl text-sm font-semibold aria-pressed:bg-white dark:aria-pressed:bg-zinc-700 aria-pressed:shadow-sm"
           onClick={()=>{toggle(!!i);localStorage.setItem("calendar.mode",i?"bs":"ad");if(i&&!bs(day))pick(today)}}>{name}</button>)}
-      </div>
+      </div>}
     </div>
     <div className="grid md:grid-cols-[1.8fr_1fr] gap-4">
       <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-2 sm:p-5">

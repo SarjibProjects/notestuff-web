@@ -1,4 +1,6 @@
 "use client";
+import LocationFields from "./LocationFields";
+import {formLocations,accountLocations,type Locations} from "@/lib/locations";
 import {useEffect,useRef,useState} from "react";
 import {Camera,X,Mail,LockKeyhole} from "lucide-react";
 import {supabase,isDemo} from "@/lib/supabase";
@@ -82,7 +84,8 @@ function Email({email,pending,refresh}:{email:string;pending:string;refresh:()=>
  </section>
 }
 
-export default function Profile({id,initial,close,saved}:{id:string;initial:string;close:()=>void;saved:(name:string,avatar:string|null)=>void}){
+export default function Profile({id,initial,close,saved}:{id:string;initial:string;close:()=>void;saved:(name:string,avatar:string|null,origin:string)=>void}){
+ const [locations,setLocations]=useState<Locations>();
  const [name,rename]=useState(initial),[bio,write]=useState(""),[username,setUsername]=useState("");
  const [email,setEmail]=useState(""),[pending,setPending]=useState("");
  const [avatar,setAvatar]=useState<string|null>(null);
@@ -96,6 +99,7 @@ export default function Profile({id,initial,close,saved}:{id:string;initial:stri
      if(!active)return;
      const user=session.data.user;
      if(!user||user.id!==id||!row.data){say("Unable to load your profile. Close and reopen to retry.");return}
+     setLocations(accountLocations(user));
      setEmail(user.email||"");setPending(user.new_email||"");setUsername(row.data.username);
      setAvatar(row.data.avatar);write(row.data.bio);
    });
@@ -109,17 +113,19 @@ export default function Profile({id,initial,close,saved}:{id:string;initial:stri
      await supabase.auth.refreshSession();
    }else notice("Verification is still pending. Check both inboxes.");
  }
- async function save(){
+ async function save(form:FormData){
+   const next=formLocations(form);
+   if(!next){say("Enter your origin and either complete both residence fields or leave both blank.");return}
    if(!name.trim()||busy)return;
    work(true);say("");
    try{
-     if(name.trim()!==initial){
-       const auth=await supabase.auth.updateUser({data:{full_name:name.trim()}});
+     if(name.trim()!==initial||JSON.stringify(next)!==JSON.stringify(locations)){
+       const auth=await supabase.auth.updateUser({data:{full_name:name.trim(),...next}});
        if(auth.error){say(auth.error.message);return}
      }
      const result=await supabase.from("ns_handles").update({bio:bio.trim(),avatar}).eq("id",id).select("id").single();
      if(result.error){say("Could not save bio and avatar. Try again.");return}
-     saved(name.trim(),avatar);
+     saved(name.trim(),avatar,next.origin_country);
    }catch{say("Could not save your profile. Check your connection and try again.")
    }finally{work(false)}
  }
@@ -127,7 +133,7 @@ export default function Profile({id,initial,close,saved}:{id:string;initial:stri
   <header className="sticky top-0 z-10 flex justify-between items-center bg-white dark:bg-zinc-900 px-5 py-2 border-b border-zinc-200 dark:border-zinc-800"><h2 className="font-semibold text-lg">My profile</h2><button onClick={close} className="p-3" aria-label="Close profile"><X size={20}/></button></header>
   <div className="px-5 pt-5 pb-8">
     {!username?<p role="status">{message||"Loading profile…"}</p>:<>
-    <form onSubmit={e=>{e.preventDefault();void save()}}><fieldset disabled={busy} className="min-w-0 space-y-4">
+    <form onSubmit={e=>{e.preventDefault();void save(new FormData(e.currentTarget))}}><fieldset disabled={busy} className="min-w-0 space-y-4">
      <div className="flex gap-4 items-center">
       <button type="button" className="relative text-3xl" aria-label="Change avatar" onClick={()=>file.current?.click()}><Avatar size="size-20" name={name} src={avatar}/><span className="absolute bottom-0 right-0 bg-indigo-600 text-white p-1.5 rounded-full"><Camera size={15}/></span></button>
       <input ref={file} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={async e=>{
@@ -141,6 +147,7 @@ export default function Profile({id,initial,close,saved}:{id:string;initial:stri
      <label className="block text-sm font-medium">Display name<input required maxLength={60} className={field} value={name} onChange={e=>{rename(e.target.value);say("")}}/></label>
      <label className="block text-sm font-medium">Bio <span className="float-right text-xs tabular-nums">{bio.length}/160</span><textarea rows={3} maxLength={160} className={field+" resize-none"} placeholder="A little about you…" value={bio} onChange={e=>{write(e.target.value);say("")}}/></label>
      <p className="text-xs text-zinc-500 dark:text-zinc-400">Other members can see your photo and bio.</p>
+     <LocationFields initial={locations}/>
      <button className={action+" w-full"} disabled={busy||!name.trim()}>{busy?"Working…":"Save profile"}</button>
     </fieldset></form>
     <p role="alert" className="text-sm mt-2 text-red-600 dark:text-red-300">{message}</p>
