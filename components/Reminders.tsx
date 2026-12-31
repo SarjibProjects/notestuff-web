@@ -5,7 +5,7 @@ import {useState,useEffect,useCallback,useRef} from "react";
 import {createPortal} from "react-dom";
 import Calendar from "./Calendar";
 import Friends from "./Friends";
-import {Ellipsis,FileText,Pencil,Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
+import {Share2,LockKeyhole,Ellipsis,FileText,Pencil,Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
 import {useBack} from "../lib/useBack";
 import {isDemo,supabase} from "@/lib/supabase";
 
@@ -109,36 +109,35 @@ export default function Reminders({navigation,calendar,setCalendar,allowNepali,u
    ]);
  }
  const snooze=(i:Item)=><button disabled={busy} className={field+" text-sm text-zinc-900 dark:text-white"} onClick={()=>change(i,{due_at:new Date(Date.now()+600000).toISOString()})}>Snooze 10 min</button>;
- const add=<button onClick={()=>compose(null)} className={primary+" inline-flex items-center justify-center gap-2 shadow-sm text-sm"}><Plus size={18}/>New reminder</button>;
+ const add=<button aria-label="New reminder" onClick={()=>compose(null)} className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 text-white font-semibold px-3 min-h-11 shadow-sm text-sm"><Plus size={18}/><span>New<span className="hidden sm:inline"> reminder</span></span></button>;
  const focus=due[0]||next;
  return <>
  {visible&&<button aria-label="Reminders" title="Reminders" className="relative p-1" onClick={()=>show(true)}><Bell size={21}/>{due.length>0&&<span className="absolute -top-2 -right-1 bg-red-600 text-white rounded-full px-1 text-xs">{due.length}</span>}</button>}
  {now>0&&createPortal(<>
  {(open||calendar)&&<section aria-label={calendar?"Calendar":"Reminders"} className="fixed inset-0 z-[9998] overflow-auto overscroll-contain bg-slate-50 text-slate-950 dark:bg-zinc-950 dark:text-white">
  <header className="sticky top-0 z-10 border-b border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
- <div className="max-w-5xl mx-auto flex items-center justify-between px-4 sm:px-8 py-4">
+ <div className="max-w-3xl mx-auto flex items-center justify-between px-4 sm:px-8 py-4">
  <button className="flex items-center gap-2 font-semibold text-sm" onClick={()=>{pane("");if(calendar)setCalendar(false);else show(false)}}><ArrowLeft size={18}/>NoteStuff</button>
  {isDemo?<span className="text-xs">Demo · Changes reset on reload</span>:<button className="flex gap-2 items-center text-sm font-semibold" onClick={()=>pane("friends")}><Users size={18}/>Friends{contacts.some(c=>!c.accepted&&c.incoming)&&<span className="rounded-full size-2 bg-rose-500"/>}</button>}
  </div></header>
  {calendar?<Calendar actions={reminderActions} allowNepali={allowNepali} now={now} items={items} edit={i=>compose(i)} add={day=>{
    compose(null);
    schedule(localTime(day.toISOString()).slice(0,10)+"T09:00");
- }}/>:<div className="max-w-5xl mx-auto p-4 sm:p-8 pb-24">
- <div className="flex items-center justify-between gap-2 mb-5 flex-wrap">
- <div><p className="text-sm text-slate-500 dark:text-zinc-400">{new Date(now).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"})}</p>
- <h1 className="font-bold text-3xl sm:text-4xl tracking-tight">Reminders</h1></div>{add}</div>
- <div className="relative isolate overflow-hidden rounded-3xl p-6 sm:p-8 text-white bg-gradient-to-br from-indigo-800 via-indigo-600 to-violet-500 shadow-lg shadow-indigo-500/10">
- <div aria-hidden className="absolute -z-10 right-[-25px] sm:right-10 top-1/2 -translate-y-1/2 size-40 sm:size-52 rounded-full border border-white/20 grid place-items-center">
- <div className="size-28 sm:size-36 rounded-full bg-white/10 border border-white/30 grid place-items-center"><BellRing size={54} strokeWidth={1.6} className="rotate-12 text-amber-200"/></div><span className="absolute top-4 left-[14%] size-3 rounded-full bg-teal-200"/></div>
- <div className="pr-24 sm:pr-64">
- <p className="uppercase tracking-widest font-bold text-xs text-indigo-100">{due.length?due.length+" overdue":next?"Up next":"All clear"}</p>
- <h2 className="mt-2 font-semibold text-2xl sm:text-3xl break-words line-clamp-2">{focus?.title||"Nothing pending"}</h2>
- <p className="mt-2 text-sm font-medium">{focus?day(focus)+" · "+time(focus)+" · "+focus.priority+" priority":"Your next reminder will appear here."}</p>
- </div>
- <div className="flex gap-5 mt-6 border-t border-white/25 pt-4 text-sm"><span>{groups.Today.length} due today</span><span>{pending.length} pending</span><span>{groups.Completed.length} done</span></div>
- </div>
- <nav aria-label="Filter reminders" className="flex gap-4 sm:gap-8 overflow-auto mt-5 mb-4 border-b border-zinc-200 dark:border-zinc-800">
- {Object.keys(groups).map(name=><button key={name} aria-pressed={filter===name} onClick={()=>select(name)} className={"py-3 text-sm font-semibold border-b-2 "+(filter===name?"border-indigo-500 text-indigo-600 dark:text-indigo-300":"border-transparent text-slate-500 dark:text-zinc-400")}>{name}</button>)}
+ }}/>:<div className="max-w-3xl mx-auto px-4 sm:px-8 pt-4 sm:pt-7 pb-32">
+ <div className="flex items-center justify-between gap-2 mb-4">
+ <div><h1 className="font-bold text-[26px] leading-tight sm:text-3xl tracking-tight">Reminders</h1>
+ <p className="text-sm text-slate-600 dark:text-zinc-400 mt-0.5">{new Date(now).toLocaleDateString([],{weekday:"long",month:"long",day:"numeric"})}</p></div>{add}</div>
+ <div className="rounded-2xl px-4 pt-4 sm:px-5 text-white bg-linear-to-br from-indigo-800 via-indigo-700 to-violet-600">
+ <div className="flex items-center gap-2 text-xs font-bold tracking-widest uppercase text-indigo-100">
+ <BellRing size={16} className="text-amber-200"/>{due.length?due.length+" overdue":next?"Up next":"All clear"}
+ {focus&&<span className="ml-auto rounded-full bg-white/15 px-2 py-1 normal-case tracking-normal font-medium text-white">{focus.priority} priority</span>}</div>
+ <h2 className="mt-2 font-semibold text-xl sm:text-2xl break-words line-clamp-2">{focus?.title||"Nothing pending"}</h2>
+ <p className="mt-1 text-sm text-indigo-100">{focus?day(focus)+" · "+time(focus):"Your next reminder will appear here."}</p>
+ <div className="grid grid-cols-3 mt-3 border-t border-white/20 py-3 text-center text-xs divide-x divide-white/20 tabular-nums">
+ {[[groups.Today.length,"Today"],[pending.length,"Pending"],[groups.Completed.length,"Done"]].map(([n,label])=><span key={label} className="flex flex-wrap items-center justify-center gap-1.5"><strong className="text-base">{n}</strong>{label}</span>)}
+ </div></div>
+ <nav aria-label="Filter reminders" className="grid grid-cols-[1fr_0.85fr_1fr_1.3fr] sm:grid-cols-4 rounded-xl p-1 bg-slate-200/70 dark:bg-zinc-900 mt-4 mb-4">
+ {Object.keys(groups).map(name=><button key={name} aria-pressed={filter===name} onClick={()=>select(name)} className={"min-h-10 rounded-lg text-xs min-[380px]:text-sm font-semibold "+(filter===name?"bg-white shadow-sm text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-200":"text-slate-600 dark:text-zinc-300")}>{name}</button>)}
  </nav>
  {!panel&&error&&<p role="alert">{error}</p>}
  {!shown.length&&<div className="text-center p-8 rounded-3xl bg-white dark:bg-zinc-900"><CalendarDays className="mx-auto text-indigo-500 mb-3" size={32}/><h3 className="font-semibold">{filter==="Agenda"?"Create your first reminder":filter==="Shared"?"No shared reminders":filter==="Today"?"Nothing due today":"No completed reminders yet"}</h3>
@@ -149,21 +148,23 @@ export default function Reminders({navigation,calendar,setCalendar,allowNepali,u
  const count=contacts.filter(c=>c.shared.includes(i.id)).length;
  return <div key={i.id}>
  {(!index||label(shown[index-1])!==label(i))&&<h3 className={"mt-5 mb-2 font-semibold text-sm "+(late?"text-rose-500":"")}>{label(i)}</h3>}
- <article {...hold(()=>reminderActions(i))} className="flex gap-3 p-4 sm:p-5 mb-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
- <button disabled={busy} aria-label={(i.done?"Reopen ":"Complete ")+i.title} className="self-start text-indigo-500 py-0.5" onClick={()=>change(i,{done:!i.done})}>{i.done?<CheckCircle2/>:<Circle/>}</button>
+ <article {...hold(()=>reminderActions(i))} className="relative pl-12 pr-3 pt-3 pb-2 sm:pl-14 sm:pr-4 mb-2.5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+ <button disabled={busy} aria-label={(i.done?"Reopen ":"Complete ")+i.title} className="absolute left-0.5 sm:left-1.5 top-0.5 size-11 grid place-items-center text-indigo-500 dark:text-indigo-400" onClick={()=>change(i,{done:!i.done})}>{i.done?<CheckCircle2/>:<Circle/>}</button>
  <div className="flex-1 min-w-0">
- <h4 className={"font-semibold break-words text-lg "+(i.done?"line-through opacity-60":"")}>{i.title}</h4>
- <div className="flex flex-wrap gap-2 items-center mt-2 text-xs font-medium">
- <span className={"px-2.5 py-1 rounded-full "+colors[i.priority]}>{i.priority}</span>
+ <h4 className={"font-semibold break-words text-base leading-6 pr-8 "+(i.done?"line-through opacity-60":"")}>{i.title}</h4>
+ <div className="flex flex-wrap gap-x-3 gap-y-1 items-center mt-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300">
+ <span className={"px-2 py-0.5 rounded-full "+colors[i.priority]}>{i.priority}</span>
  <span className="flex gap-1 items-center"><Clock size={14}/>{late&&day(i)+" · "}{time(i)}</span>
+ {!i.shared_by&&<span className="flex items-center gap-1 min-w-0">{count?<Users size={14} className="shrink-0"/>:<LockKeyhole size={13} className="shrink-0"/>}<span className="break-words">{access(i)}</span></span>}
  {i.sensitive&&<span className="flex items-center gap-1"><Zap size={14}/>Time sensitive</span>}
  </div>
  {i.note_id&&<button className="mt-3 text-sm font-semibold text-indigo-600 dark:text-indigo-300 text-left break-words" onClick={()=>visit(i.note_id!)}>Open note · {noteTitle(i.note_id)} ↗</button>}
  {late&&<div className="mt-3">{snooze(i)}</div>}
- {!i.shared_by&&<div className="flex flex-wrap items-center gap-3 mt-3 text-sm"><button className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 dark:text-indigo-300 py-1" onClick={()=>compose(i)}><Pencil size={15}/>Edit</button><span className="break-all">{access(i)}</span></div>}
- {!isDemo&&(i.shared_by?<p className="text-sm mt-2">From @{contacts.find(c=>c.person===i.shared_by)?.username??"friend"}</p>:known&&(!i.done||count>0)&&
- <details className="mt-2">
- <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">{count?"Manage sharing":"Share…"}</summary>
+ {!i.shared_by&&<div className="relative mt-2 border-t border-slate-200 dark:border-zinc-800 min-h-10 text-sm">
+ <button className="absolute left-0 top-0 inline-flex items-center gap-1.5 font-semibold text-indigo-600 dark:text-indigo-300 min-h-10" onClick={()=>compose(i)}><Pencil size={15}/>Edit</button>
+ {!isDemo&&known&&(!i.done||count>0)&&
+ <details>
+ <summary className="ml-auto w-fit list-none [&::-webkit-details-marker]:hidden flex items-center gap-1.5 min-h-10 cursor-pointer font-semibold text-indigo-600 dark:text-indigo-300"><Share2 size={15}/>{count?"Manage sharing":"Share"}</summary>
  <small>Friends only receive a copy after you confirm. Later edits stay private.</small>
  {!contacts.some(c=>c.accepted)&&<p>Use Friends to add someone first.</p>}
  {contacts.filter(c=>c.accepted&&(!i.done||c.shared.includes(i.id))).map(c=>{
@@ -172,9 +173,11 @@ export default function Reminders({navigation,calendar,setCalendar,allowNepali,u
  <span className="break-all">@{c.username}</span>
  <button disabled={busy} className={field} onClick={async()=>{if(active||await confirmAction("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the reminder title, time and priority. Linked notes stay private.","Share reminder",false))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
  })}
- </details>)}
+ </details>}
+ </div>}
+ {i.shared_by&&!isDemo&&<p className="text-sm my-2 break-all">From @{contacts.find(c=>c.person===i.shared_by)?.username??"friend"}</p>}
  </div>
- <button className="self-start p-2 text-zinc-500 dark:text-zinc-300 hover:text-indigo-500" disabled={busy} aria-label={"Options for "+i.title} aria-haspopup="dialog" onClick={()=>reminderActions(i)}><Ellipsis size={20}/></button>
+ <button className="absolute top-0.5 right-0.5 size-11 grid place-items-center text-zinc-500 dark:text-zinc-300 hover:text-indigo-500" disabled={busy} aria-label={"Options for "+i.title} aria-haspopup="dialog" onClick={()=>reminderActions(i)}><Ellipsis size={20}/></button>
  </article></div>})}
  <p className="text-xs text-slate-500 dark:text-zinc-400 my-5">Keep NoteStuff open for web alerts.</p>
  </div>}
