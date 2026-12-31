@@ -128,7 +128,7 @@ export default function Games({ close }: { close: () => void }) {
       return;
     const timer = setTimeout(
       () => setSolo(playSolo(solo, computerChoice(solo))),
-      550,
+      solo.kind==="Ludo"?950:550,
     );
     return () => clearTimeout(timer);
   }, [id, solo]);
