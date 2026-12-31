@@ -155,6 +155,11 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
   const here = Object.keys(tree.folders).find(k => tree.folders[k] === path);
   useImperativeHandle(mobile,()=>({home:()=>reset("notes"),add:()=>create(here||"",active)}));
   const newFolder=<button disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={17}/>{path?"New subfolder":"New folder"}</button>;
+  function filterType(k:Category|null){
+    if(!k){if(kind)clear?.();setLocal(null)}
+    else if(mode==="notes"&&choose&&(kind||(!path&&!q)))choose(k);
+    else setLocal(k);
+  }
   const sortButton=<button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>;
   return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{scroller.current=el;if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
     {searchHost&&createPortal(<label className={styles.search}><Search size={17}/><input type="search" aria-label="Search library" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>,searchHost)}
@@ -162,7 +167,7 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
       <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" aria-label="Search notes, tags and folders" placeholder="Search notes…" value={query} onChange={e=>search(e.target.value)}/></label>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Favorites" aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={20}/></button>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Folders" aria-pressed={mode==="folders"} onClick={()=>reset(mode==="folders"?"notes":"folders")}><Folder size={20}/></button>
-      {showFolders&&!children.length&&<button title={path?"New subfolder":"New folder"} aria-label={path?"New subfolder":"New folder"} disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={19}/></button>}
+      {showFolders&&(!children.length||mode!=="folders")&&<button title={path?"New subfolder":"New folder"} aria-label={path?"New subfolder":"New folder"} disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={19}/></button>}
     </div>
     <div className={(!path&&mode==="notes"?"hidden md:flex":"flex")+" items-center justify-between gap-2"}>
       <h1 className={styles.title+" min-w-0 truncate"} title={current}>{current}</h1>
@@ -184,7 +189,7 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
       {here&&<><button disabled={busy} className="text-indigo-700 dark:text-indigo-300" onClick={()=>{fail("");editFolder(path)}}>Rename or move</button>
       <button disabled={busy} className="text-red-700 dark:text-red-300" onClick={()=>deleteFolder(path)}>Delete folder</button></>}
     </div>
-    {showFolders&&<section aria-label="Folders" className={"space-y-3 "+(!children.length&&editing===null?"hidden":"")}>
+    {showFolders&&<section aria-label="Folders" className={"space-y-3 "+(mode==="folders"?"":styles.strip+" ")+(!children.length&&editing===null?"hidden":"")}>
       <div className={styles.sectionHead}>
         <h2>{path?"Subfolders":"Folders"} <small>{children.length}</small></h2>
         {children.length>0&&<div className="md:hidden">{newFolder}</div>}
@@ -215,7 +220,12 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
     {error && <p role="alert" className="text-red-500">{error}</p>}
     {mode!=="folders"&&<>
     {showFolders&&children.length>0&&<hr className="border-zinc-200 dark:border-zinc-800"/>}
-    <div className={styles.sectionHead}><h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2>
+    <div className={styles.sectionHead+" "+styles.noteTools}>
+      <select className={styles.typeSelect} aria-label="Filter by note type" value={active||""} onChange={e=>filterType(e.target.value as Category||null)}>
+        <option value="">{q?"Results":path?"Notes here":mode==="favorites"?"Favorites":"All notes"}{!active&&" · "+shown.length}</option>
+        {categories.map(k=><option key={k} value={k}>{k}{active===k?" · "+shown.length:""}</option>)}
+      </select>
+      <h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2>
       <div className={styles.mobileView+" md:hidden flex items-center gap-1"}>
         {sortButton}
         <button aria-label="Change layout" title={list?"Grid view":"List view"} onClick={()=>setList(!list)}>{list?<LayoutGrid size={18}/>:<List size={19}/>}</button>
@@ -227,8 +237,8 @@ export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes,
       </div>
     </div>
     <div className={styles.filters} ref={el=>{const chip=el?.querySelector<HTMLElement>('[aria-pressed="true"]');if(el&&chip&&el.dataset.active!==String(active)){el.dataset.active=String(active);const left=chip.offsetLeft-el.offsetLeft;el.scrollLeft=left+chip.offsetWidth<=el.clientWidth?0:left-12}}}>
-      <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null)}}>All</button>
-      {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{if(mode==="notes"&&choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
+      <button aria-pressed={!active} onClick={()=>filterType(null)}>All</button>
+      {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>filterType(k)}><Icon size={16}/>{k}</button>})}
     </div>
     <div className={styles.grid+(list?" "+styles.list:"")}>
       {shown.map(n=>{

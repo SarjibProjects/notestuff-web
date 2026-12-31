@@ -22,27 +22,13 @@ const colors = [
   "bg-teal-100 text-teal-900",
   "bg-rose-100 text-rose-900",
 ];
-type Room = {
-  id: string;
-  username: string;
-  kind: string;
-  status: string;
-  turn: number;
-  seat: number;
-  rev: number;
-  hand: number[];
-  board: {
-    moves: string[];
-    pieces: number[];
-    die?: number;
-    last?: number;
-    drawn: boolean;
-    left: number;
-    pile: number[];
-    groups: number[][][];
-    joker: number;
-  };
-};
+import {
+  type Room,
+  type Solo,
+  startSolo,
+  computerChoice,
+  playSolo,
+} from "@/lib/solo";
 type Play = { room: Room; move: (s: string) => void; can: boolean };
 const primary =
   "rounded-xl px-4 py-3 text-sm font-semibold text-white bg-indigo-600 disabled:opacity-50";
@@ -62,7 +48,9 @@ export default function Games({ close }: { close: () => void }) {
     [error, warn] = useState(""),
     [offline, disconnect] = useState(false);
   const sequence = useRef(0);
-  const room = rooms.find((g) => g.id === id);
+  const [solo, setSolo] = useState<Solo | null>(null);
+  const local = id === "solo";
+  const room = local ? solo : rooms.find((g) => g.id === id);
   const back = () => {
     warn("");
     if (id) join("");
@@ -78,7 +66,7 @@ export default function Games({ close }: { close: () => void }) {
     if (!error) setRooms(data);
   }, []);
   useEffect(() => {
-    if (isDemo) return;
+    if (isDemo || local) return;
     void supabase.rpc("ns_reminder_contacts").then(({ data, error }) => {
       if (error) warn("Could not load friends.");
       else setFriends(data.filter((f: { accepted: boolean }) => f.accepted));
@@ -121,13 +109,41 @@ export default function Games({ close }: { close: () => void }) {
       setBusy(false);
     }
   }
-  const can = !!room && room.turn === room.seat && !busy && !offline;
+  useEffect(() => {
+    if (!local || !solo || solo.status !== "playing" || solo.turn !== 1) return;
+    const timer = setTimeout(
+      () => setSolo(playSolo(solo, computerChoice(solo))),
+      550,
+    );
+    return () => clearTimeout(timer);
+  }, [local, solo]);
+  function start(kind: string) {
+    warn("");
+    setSolo(startSolo(kind));
+    join("solo");
+    pick("");
+    choose("");
+  }
+  const can =
+    !!room &&
+    room.status === "playing" &&
+    room.turn === room.seat &&
+    !busy &&
+    (local || !offline);
   const props = room
     ? {
         room,
         can,
         move: (arg: string) => {
-          if (can) void send("move", room, arg);
+          if (!can) return;
+          if (local && solo) {
+            try {
+              setSolo(playSolo(solo, arg));
+              warn("");
+            } catch (e) {
+              warn((e as Error).message);
+            }
+          } else void send("move", room, arg);
         },
       }
     : null;
@@ -150,7 +166,9 @@ export default function Games({ close }: { close: () => void }) {
             <X size={20} />
           </button>
         </header>
-        {offline && <p role="alert">Connection lost. Reconnecting…</p>}
+        {offline && !local && (
+          <p role="alert">Connection lost. Reconnecting…</p>
+        )}
         {error && (
           <p role="alert" className="text-rose-600 dark:text-rose-300">
             {error}
@@ -161,7 +179,9 @@ export default function Games({ close }: { close: () => void }) {
         ) : room && props ? (
           <div className="space-y-4">
             <p className="text-sm text-zinc-500 dark:text-zinc-300 break-all">
-              Playing with @{room.username}
+              {local
+                ? "Playing against the computer"
+                : "Playing with @" + room.username}
             </p>
             {room.status === "pending" ? (
               room.seat === 0 ? (
@@ -186,29 +206,51 @@ export default function Games({ close }: { close: () => void }) {
             ) : (
               <Marriage key={room.rev} {...props} />
             )}
-            <button
-              className="text-sm py-3 text-rose-600 dark:text-rose-300"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  await confirmAction(
-                    "Close this room for both players?",
-                    "Close room",
+            {local ? (
+              <button
+                className={button}
+                onClick={async () => {
+                  if (
+                    room.status !== "playing" ||
+                    (await confirmAction(
+                      "Start over and discard this game?",
+                      "Restart",
+                    ))
                   )
-                )
-                  void send("close", room);
-              }}
-            >
-              {room.status === "pending"
-                ? room.seat
-                  ? "Decline invitation"
-                  : "Cancel invitation"
-                : "Close room"}
-            </button>
+                    start(room.kind);
+                }}
+              >
+                {room.status === "playing" ? "Restart" : "Play again"}
+              </button>
+            ) : (
+              <button
+                className="text-sm py-3 text-rose-600 dark:text-rose-300"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    await confirmAction(
+                      "Close this room for both players?",
+                      "Close room",
+                    )
+                  )
+                    void send("close", room);
+                }}
+              >
+                {room.status === "pending"
+                  ? room.seat
+                    ? "Decline invitation"
+                    : "Cancel invitation"
+                  : "Close room"}
+              </button>
+            )}
           </div>
         ) : (
           <>
-            {isDemo && <p>Sign in to invite friends and play online.</p>}
+            {solo && solo.kind !== game && (
+              <button className={button} onClick={() => join("solo")}>
+                Resume {solo.kind} · Computer
+              </button>
+            )}
             {!game ? (
               <div className="grid grid-cols-2 gap-3">
                 {games.map((name, i) => {
@@ -244,7 +286,20 @@ export default function Games({ close }: { close: () => void }) {
               </div>
             ) : (
               <div className={card + " space-y-3"}>
-                <h2 className="font-semibold">Invite a friend</h2>
+                <button
+                  className={primary + " w-full"}
+                  onClick={() => {
+                    if (solo?.kind === game) join("solo");
+                    else start(game);
+                  }}
+                >
+                  {solo?.kind === game
+                    ? "Resume against computer"
+                    : "Play against computer"}
+                </button>
+                <h2 className="font-semibold border-t border-zinc-500/20 pt-3">
+                  Invite a friend
+                </h2>
                 {friends.length ? (
                   <>
                     <select
@@ -270,7 +325,9 @@ export default function Games({ close }: { close: () => void }) {
                   </>
                 ) : (
                   <p className="text-sm">
-                    Add a friend in Social to play together.
+                    {isDemo
+                      ? "Sign in to invite friends."
+                      : "Add a friend in Social to play together."}
                   </p>
                 )}
               </div>
@@ -327,10 +384,14 @@ function Turn({ room }: { room: Room }) {
         : room.status === "won"
           ? room.turn === room.seat
             ? "You won!"
-            : "Your friend won"
+            : room.id === "solo"
+              ? "Computer won"
+              : "Your friend won"
           : room.turn === room.seat
             ? "Your turn"
-            : "Waiting for your friend"}
+            : room.id === "solo"
+              ? "Computer is thinking…"
+              : "Waiting for your friend"}
     </p>
   );
 }
@@ -691,7 +752,8 @@ function Marriage({ room, can, move }: Play) {
       )}
       {groups.map((sets, i) => (
         <p className="text-sm" key={i}>
-          {i === room.seat ? "You" : "Friend"} · {sets.length}/7{" "}
+          {i === room.seat ? "You" : room.id === "solo" ? "Computer" : "Friend"}{" "}
+          · {sets.length}/7{" "}
           {sets.map((set) => set.map(face).join(" ")).join(" · ")}
         </p>
       ))}

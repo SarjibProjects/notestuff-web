@@ -224,3 +224,23 @@
  .preview table {background:#ffffff07}
  .preview td {border-color:#ffffff21}
 }
+
+.typeSelect {display:none}
+@media(max-width:767px){
+ .library {padding:9px 12px 24px}
+ .library>:not(:last-child){margin-bottom:8px}
+ .strip .sectionHead,.noteTools h2,.library .filters {display:none}
+ .strip .folders {display:flex;gap:7px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .strip .folder {flex:0 0 calc(50% - 3.5px);scroll-snap-align:start;border-radius:12px}
+ .strip .folders:has(>:nth-child(3)) .folder {flex-basis:46%}
+ .strip .folder button:first-child {padding:0 0 0 9px;gap:6px;min-height:44px}
+ .strip .folder button:first-child svg {width:18px}
+ .strip .folder button:last-child {padding:0 8px;min-height:44px}
+ .strip .folder strong {font-size:13px}
+ .strip .folder small {display:none}
+ .library hr {margin-top:0}
+ .noteTools {gap:6px}
+ .noteTools .typeSelect {display:block;min-width:0;max-width:100%;width:auto;flex:0 1 auto;min-height:38px;font-size:14px;font-weight:650;color:var(--accent);background:var(--tint);padding:0 8px;border:0;border-radius:10px}
+ .mobileView {flex-shrink:0}
+ .library .grid:not(.list) {gap:9px}
+}
