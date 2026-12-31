@@ -12,6 +12,9 @@
     "test:regression": "node tests/regression.mjs"
   },
   "dependencies": {
+    "prosemirror-model": "1.26.0",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.46.0",
     "@fontsource/caveat": "6.0.2",
     "@fontsource/dancing-script": "6.0.2",
     "@fontsource/kalam": "6.0.0",

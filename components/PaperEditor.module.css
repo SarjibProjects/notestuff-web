@@ -40,18 +40,21 @@
   border-radius:100% 0 100% 0;
   box-shadow:-4px -3px 6px #17172122; pointer-events:none;
 }
-.page input,.page textarea {
+.page .heading,.page .body {
+  white-space:pre-wrap;overflow-wrap:anywhere;position:relative;overflow:auto;
   color:inherit; font-family:var(--writing); width:100%; padding:0 14px 0 var(--gutter);
   border:none; border-radius:0; outline:none; background:transparent;
 }
-.page input {font-size:clamp(24px,4vw,34px);height:58px;border-bottom:3px double #ba60697a}
-.page textarea {
+.page .heading {white-space:pre;flex:none;line-height:55px;overflow-y:hidden;scrollbar-width:none;font-size:clamp(24px,4vw,34px);height:58px;border-bottom:3px double #ba60697a}
+.page .body {
   flex:1; min-height:0; resize:none; line-height:36px; font-size:var(--size);
   background:repeating-linear-gradient(transparent 0 35px,#718eaf52 35px 36px) local;
   overscroll-behavior:contain; padding-bottom:36px;
 }
-.page :is(input,textarea)::placeholder {color:inherit;opacity:.62}
-.page :is(input,textarea):focus-visible {box-shadow:inset 3px 0 #8077d6}
+.body [data-font] {font-size:var(--run-size);line-height:0}
+.page [data-empty=true]::before {content:attr(data-placeholder);position:absolute;color:inherit;opacity:.62;pointer-events:none}
+.page :is(.heading,.body)::selection,.page [data-font]::selection {background:#8484e777}
+.page :is(.heading,.body):focus-visible {box-shadow:inset 3px 0 #8077d6}
 @media(prefers-color-scheme:dark){
   .desk[data-theme=Auto]{
     --sheet:#232a3a;--Graphite:#ecedf5;--Blue:#9bccff;--Plum:#d8b4fe;
