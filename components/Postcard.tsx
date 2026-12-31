@@ -185,6 +185,7 @@ export default function Postcard({active,template,note="",image,mood,weather,dat
    </div>
    {d.updates?.map((entry,index)=><div key={index} className="pt-3 mt-3 border-t" style={{borderColor:color+"35"}}>
      <span className="text-xs font-medium opacity-75">{entry.time}</span>
+     {entry.image&&<button className="block w-full mt-2" onClick={()=>view(entry.image)}><img src={entry.image} alt={"Update at "+entry.time} className="rounded-xl max-h-80 mx-auto object-contain"/></button>}
      <p className="whitespace-pre-wrap break-words text-lg leading-relaxed">{entry.text}</p>
    </div>)}
    {d.signature && <p style={{fontFamily:"cursive"}} className="text-right text-xl break-words">— {d.signature}</p>}
@@ -252,15 +253,18 @@ export function Studio({header,value,update,date,shared,saveDay,notes=[],openNot
  const selected="bg-indigo-600 text-white border-indigo-600";
  const group=category||moods.find(m=>m.toLowerCase()===mood)||(mood==="angry"?"Energetic":"Peaceful");
  const [panel,open]=useState("");
+ const [picture,setPicture]=useState<string>();
+ const [photoError,setPhotoError]=useState("");
+ const photoRequest=useRef(0);
  const [addition,compose]=useState("");
  const [editing,edit]=useState<number|null>(null);
  const [query,search]=useState("");
  const linked=d.noteIds||[];
  const entries=d.updates||[];
- const closeExtra=()=>{open("");compose("");edit(null);search("")};
+ const closeExtra=()=>{photoRequest.current++;setPicture(undefined);setPhotoError("");open("");compose("");edit(null);search("")};
  const startExtra=async(name:string,index:number|null=null)=>{
-  if(panel==="add"&&addition.trim()&&!await confirmAction("Discard your unsaved update?","Discard update"))return;
-  edit(index);compose(index===null?"":entries[index].text);search("");open(name);
+  if(panel==="add"&&(addition.trim()||picture)&&!await confirmAction("Discard your unsaved update?","Discard update"))return;
+  photoRequest.current++;setPhotoError("");setPicture(index===null?undefined:entries[index].image);edit(index);compose(index===null?"":entries[index].text);search("");open(name);
  };
  const [more,showMore]=useState(false);
  useBack(more||!!panel,()=>more?showMore(false):startExtra(""),3);
@@ -292,19 +296,34 @@ export function Studio({header,value,update,date,shared,saveDay,notes=[],openNot
    <button type="button" className="flex-1 rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 px-3 py-2.5 font-medium" onClick={()=>startExtra(panel==="notes"?"":"notes")}>Attach note</button>
   </div>
   {panel==="add"&&<section className="space-y-2">
+   {picture&&<img className="max-h-44 rounded-xl mx-auto" src={picture} alt="Update preview"/>}
+   <div className="flex items-center gap-3">
+    <label className="cursor-pointer inline-flex items-center gap-2 py-2 text-indigo-600 dark:text-indigo-300"><Images size={17}/>{picture?"Replace photo":"Add photo"}
+     <input className="sr-only" type="file" aria-label="Update photo" accept="image/*" disabled={busy} onChange={async e=>{
+       const file=e.target.files?.[0];e.target.value="";if(!file)return;
+       const request=++photoRequest.current;working(true);setPhotoError("");
+       try{const src=await photo(file);if(request===photoRequest.current)setPicture(src)}
+       catch{if(request===photoRequest.current)setPhotoError("Unable to open this image. Try another photo.")}
+       finally{working(false)}
+     }}/>
+    </label>
+    {picture&&<button disabled={busy} onClick={()=>setPicture(undefined)}>Remove photo</button>}
+   </div>
+   {shared&&<p className="text-xs">Friends will see this update on Social.</p>}
+   {(busy||photoError)&&<p role="status">{busy?"Preparing photo…":photoError}</p>}
    <textarea autoFocus value={addition} onChange={e=>compose(e.target.value)} className={field+" w-full"} placeholder="What happened next?" rows={3}/>
    <div className="flex justify-end gap-3">
     <button onClick={closeExtra}>Cancel</button>
-    <button className={field+" "+selected+" disabled:opacity-50"} disabled={!addition.trim()} onClick={()=>{
+    <button className={field+" "+selected+" disabled:opacity-50"} disabled={busy||(!addition.trim()&&!picture)} onClick={()=>{
      const text=addition.trim();
-     const updates=editing===null?[...entries,{time:new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),text}]:entries.map((item,i)=>i===editing?{...item,text}:item);
+     const updates=editing===null?[...entries,{time:new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),text,image:picture}]:entries.map((item,i)=>i===editing?{...item,text,image:picture}:item);
      change({...d,updates});closeExtra();
     }}>{editing===null?"Add to day":"Save update"}</button>
    </div>
   </section>}
   {entries.length>0&&<details><summary className="cursor-pointer text-xs">Manage updates ({entries.length})</summary>
    {entries.map((entry,i)=><div className="flex py-2 items-center gap-2" key={i}>
-    <span className="flex-1 truncate">{entry.time} · {entry.text}</span>
+    <span className="flex-1 truncate">{entry.time} · {entry.text||"Photo"}</span>
     <button onClick={()=>startExtra("add",i)}>Edit</button>
     <button className="text-red-500" onClick={async()=>{if(await confirmAction("Remove this update?","Remove update")){change({...d,updates:entries.filter((_,j)=>j!==i)});closeExtra()}}}>Remove</button>
    </div>)}

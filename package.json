@@ -12,6 +12,7 @@
     "test:regression": "node tests/regression.mjs"
   },
   "dependencies": {
+    "chess.js": "1.4.0",
     "prosemirror-model": "1.26.0",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.46.0",

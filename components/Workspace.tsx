@@ -1,7 +1,7 @@
 "use client";
 import {notifyUser,promptUser,confirmAction} from "@/components/AppDialog";
 import daily from "./Daily.module.css";
-import {RefreshCw,Search,LockKeyhole,CalendarDays as DayIcon} from "lucide-react";
+import {Gamepad2,RefreshCw,Search,LockKeyhole,CalendarDays as DayIcon} from "lucide-react";
 import dynamic from "next/dynamic";
 import {useLibrary} from "@/lib/notes/useLibrary";
 import {useSocialFeed} from "@/lib/myday/useSocialFeed";
@@ -13,6 +13,7 @@ import {unpack,publicMedia,hasPublicContent,currentMedia,historyOf,archiveDay,ty
 import PostSearch from "@/components/PostSearch";
 import {matches,initialFilter,localDay} from "@/lib/postSearch";
 const Postcard=dynamic(()=>import("@/components/Postcard"));
+const Games=dynamic(()=>import("./Games"));
 const Studio=dynamic(()=>import("@/components/Postcard").then(m=>m.Studio));
 
 import { basic, build, type Seed } from "@/lib/templates";
@@ -66,12 +67,28 @@ export default function Workspace({product}:{product:Product}) {
 
 
   const [loading, setLoading] = useState(true);
+  const [gamesOpen,setGamesOpen]=useState(false);
   const [calculator,setCalculator]=useState(false);
   useBack(calculator,()=>setCalculator(false),21);
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedHandle, setSavedHandle] = useState<{id:string;username:string}|null>(null);
   const [origin,setOrigin]=useState("");
   const [userId, setUserId] = useState<string | null>(null);
+  const [gameInvites,setGameInvites]=useState(0);
+  useEffect(()=>{
+    setGameInvites(0);
+    if(!userId||isDemo||journalOnly||gamesOpen)return;
+    let active=true;
+    const checkInvites=async()=>{
+      if(document.hidden)return;
+      const {data,error}=await supabase.rpc("ns_play",{action:"count"});
+      if(active&&!error)setGameInvites(Number(data));
+    };
+    void checkInvites();
+    const timer=setInterval(checkInvites,30000);
+    document.addEventListener("visibilitychange",checkInvites);
+    return ()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",checkInvites)};
+  },[userId,gamesOpen,journalOnly]);
   const [categoryFilter,chooseCategory]=useState<Category|null>(null);
 
   const [view, setView] = useState<"canvas" | "notes">("notes");
@@ -642,6 +659,9 @@ export default function Workspace({product}:{product:Product}) {
     <button className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={()=>{setMenuOpen(false);setCalculator(true)}}>
       <CalculatorIcon size={18}/>Calculator
     </button>
+    <button className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={()=>{setMenuOpen(false);setGamesOpen(true)}}>
+      <Gamepad2 size={18}/>Games{gameInvites>0&&<span className="ml-auto rounded-full bg-indigo-600 text-xs text-white px-2 py-1">{gameInvites} pending</span>}
+    </button>
   </section>;
   const reminderLink=!journalOnly&&<button type="button" onClick={openReminders} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"><Bell size={18}/>Reminders</button>;
   const libraryTree=<NoteTree key="notes" notes={notes} active={space==="notes"} current={currentNoteId}
@@ -747,8 +767,8 @@ export default function Workspace({product}:{product:Product}) {
         {/* Top bar */}
         <header className="flex items-center justify-between px-2 py-2 md:px-6 md:h-16 md:gap-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
           <div className="flex items-center gap-3 min-w-0 md:flex-1">
-            <button aria-label="Open menu" onClick={() => setMenuOpen(true)} className="md:hidden p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
-              <Menu size={20} />
+            <button aria-label="Open menu" onClick={() => setMenuOpen(true)} className="relative md:hidden p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              <Menu size={20} />{gameInvites>0&&<span className="absolute right-1 top-1 rounded-full size-2 bg-rose-500"/>}
             </button>
             {isLoggedIn && (
               <button aria-label="Back" onClick={()=>void back()} className={(browsing&&!categoryFilter&&!trail.current.length?"hidden md:block ":"")+"p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800"}>
@@ -1017,19 +1037,16 @@ export default function Workspace({product}:{product:Product}) {
                           <Avatar name={name} src={avatars[post.user_id]}/>
                           <div>
                             <div className="font-medium text-sm">{name}</div>
-                            <div className="text-xs text-zinc-500">{post.type === "myday" ? "Shared from My Day" : "Shared a Canvas"} · {time}</div>
+                            <div className="text-xs text-zinc-500">Shared from My Day · {time}</div>
                           </div>
                         </div>
-                        {post.type === "myday" ? (
+                        {post.type === "myday" && (
                           <div className={daily.content}>
                             <Postcard active={audiblePost===post.id} template={post.content?.template} note={post.content?.note}
                               mood={post.content?.mood} date={post.content?.date} weather={post.content?.weather} image={post.content?.day||post.image_url}/>
                             {post.user_id===userId&&<button className="mx-4 text-sm font-medium text-indigo-500" onClick={()=>{jumpDate.current=post.content?.date||post.created_at.slice(0,10);setSpace("myday")}}>Edit day & photos</button>}
                           </div>
-                        ) : <>
-                          {post.title && <p className="text-sm font-medium mb-2">{post.title}</p>}
-                          {post.image_url && <img src={post.image_url} alt="Canvas" className="w-full rounded-lg mb-3 object-contain" />}
-                        </>}
+                        )}
                         <div className={daily.reactions}>
                           <button aria-pressed={likedPosts.has(post.id)} onClick={() => toggleLike(post.id)} className={`flex items-center gap-1 hover:text-red-500 ${likedPosts.has(post.id) ? "text-red-500" : ""}`}>
                             <Heart size={16} fill={likedPosts.has(post.id) ? "currentColor" : "none"} /> Like · {post.like_count || 0}
@@ -1083,6 +1100,7 @@ export default function Workspace({product}:{product:Product}) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[120] flex justify-center">
         {profileSavedAt>0&&<div className="rounded-full bg-emerald-800 text-white px-5 py-3 text-sm font-semibold shadow-lg">✓ Profile saved</div>}
       </div>
+      {gamesOpen&&userId&&<Games key={userId} close={()=>setGamesOpen(false)}/>}
       {calculator&&<Calculator key={userId} account={isDemo?null:userId} close={()=>setCalculator(false)}/>}
       {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo,country)=>{
         setOrigin(country);

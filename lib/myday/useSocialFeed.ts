@@ -70,7 +70,7 @@ export function useSocialFeed(userId:string|null,visible:boolean,dayQueue:{curre
       for(let start=0;idsFound.length<=limit;start+=500){
         const part=await supabase.from("social_posts")
           .select("id,title,created_at,day:content->>date,author:content->>author,note:content->>note,mood:content->>mood,design:content->>template" as string)
-          .order("created_at",{ascending:false}).order("id").range(start,start+499);
+          .eq("type","myday").order("created_at",{ascending:false}).order("id").range(start,start+499);
         if(version!==feedVersion.current)return;
         if(part.error||!part.data){setFeedError(part.error?.message||"Search unavailable");setSocialLoading(false);return}
         const results = part.data as unknown as Array<{id:string;created_at:string;day?:string;title?:string;author?:string;note?:string;mood?:string;design?:string}>;
@@ -81,7 +81,7 @@ export function useSocialFeed(userId:string|null,visible:boolean,dayQueue:{curre
       }
       if(!idsFound.length){setSocialPosts([]);moreFeed(false);setSocialLoading(false);return}
     }
-    const request=supabase.from("social_posts").select("*").order("created_at",{ascending:false}).order("id").limit(limit+1);
+    const request=supabase.from("social_posts").select("*").eq("type","myday").order("created_at",{ascending:false}).order("id").limit(limit+1);
     const {data,error}=await (idsFound.length?request.in("id",idsFound.slice(0,limit+1)):request);
     if (version !== feedVersion.current) return;
     if (error || !data) { setSocialPosts([]); setFeedError(error?.message || "Feed unavailable"); setSocialLoading(false); return; }
