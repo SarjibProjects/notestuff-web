@@ -1,4 +1,5 @@
 "use client";
+import {Calculator as CalculatorIcon} from "lucide-react";
 import DiagramEditor from "./DiagramEditor";
 import type {DiagramNote} from "../lib/templates";
 import {noteLink} from "../lib/products";
@@ -228,7 +229,7 @@ function CanvasImage({ obj, common }: { obj: Extract<CanvasObject, { type: "imag
   return <KonvaImage {...common} x={obj.x} y={obj.y} width={obj.width} height={obj.height} image={image} />;
 }
 
-export default function Canvas({ openChat, seed, savedKind, userId, currentNoteId, title, displayName, onSaved, leave }: { openChat?:boolean; seed?:Seed; savedKind?:string; userId?: string | null; currentNoteId?: string | null; title?: string; displayName?: string; onSaved?: () => void; leave?: { current: (() => Promise<boolean>) | null } }) {
+export default function Canvas({ openCalculator, openChat, seed, savedKind, userId, currentNoteId, title, displayName, onSaved, leave }: { openCalculator:()=>void; openChat?:boolean; seed?:Seed; savedKind?:string; userId?: string | null; currentNoteId?: string | null; title?: string; displayName?: string; onSaved?: () => void; leave?: { current: (() => Promise<boolean>) | null } }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
@@ -1466,6 +1467,7 @@ export default function Canvas({ openChat, seed, savedKind, userId, currentNoteI
 
       <div className="relative z-10 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 p-1.5 border-b border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm shrink-0 lg:flex lg:flex-wrap">
         <div role="toolbar" aria-label={tasks?"Checklist actions":free?"Drawing tools":"Note tools"} className="min-w-0 flex gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [&>*]:shrink-0 [&_button]:min-w-10 [&_button]:min-h-10 lg:flex-wrap">
+          <button type="button" title="Calculator" aria-label="Calculator" onClick={openCalculator} className="rounded-lg p-2 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"><CalculatorIcon size={20}/></button>
           {[
             { id: "text" as Tool, icon: Type, label: "Text" },
             { id: "heading" as Tool, icon: Heading, label: "Heading" },

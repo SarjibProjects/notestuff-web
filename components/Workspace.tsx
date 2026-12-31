@@ -791,7 +791,7 @@ export default function Workspace({product}:{product:Product}) {
           )}
 
           {resolved && space === "notes" && view === "canvas" && (
-            <Canvas openChat={!!currentNoteId&&chatAfterSave===currentNoteId} seed={seed} savedKind={notes.find(n=>n.id===currentNoteId)?.tags?.find(tag=>tag.startsWith("notestuff:type:"))}
+            <Canvas openCalculator={()=>setCalculator(true)} openChat={!!currentNoteId&&chatAfterSave===currentNoteId} seed={seed} savedKind={notes.find(n=>n.id===currentNoteId)?.tags?.find(tag=>tag.startsWith("notestuff:type:"))}
               key={JSON.stringify([userId, currentNoteId, editorVersion])}
               userId={userId}
               currentNoteId={currentNoteId}
@@ -1021,7 +1021,7 @@ export default function Workspace({product}:{product:Product}) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[120] flex justify-center">
         {profileSavedAt>0&&<div className="rounded-full bg-emerald-800 text-white px-5 py-3 text-sm font-semibold shadow-lg">✓ Profile saved</div>}
       </div>
-      {calculator&&<Calculator close={()=>setCalculator(false)}/>}
+      {calculator&&<Calculator key={userId} account={isDemo?null:userId} close={()=>setCalculator(false)}/>}
       {settings&&userId&&<Profile key={userId} id={userId} initial={displayName} close={()=>showSettings(false)} saved={(name,photo,country)=>{
         setOrigin(country);
         setDisplayName(name);setAvatars(old=>({...old,[userId]:photo}));
