@@ -1,9 +1,11 @@
 "use client";
+import {confirmAction,showActions} from "@/components/AppDialog";
+import {useLongPress} from "@/lib/useLongPress";
 import {useState,useEffect,useCallback,useRef} from "react";
 import {createPortal} from "react-dom";
 import Calendar from "./Calendar";
 import Friends from "./Friends";
-import {Pencil,Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
+import {Ellipsis,FileText,Pencil,Bell,X,ArrowLeft,Plus,Users,Clock,Check,Circle,CheckCircle2,Zap,Trash2,BellRing,CalendarDays} from "lucide-react";
 import {useBack} from "../lib/useBack";
 import {isDemo,supabase} from "@/lib/supabase";
 
@@ -13,6 +15,7 @@ const rank={High:0,Medium:1,Low:2};
 const field="rounded-xl border border-zinc-400/50 px-3 py-2 bg-white dark:bg-zinc-900 min-w-0";
 const primary="rounded-xl bg-indigo-600 text-white font-semibold px-4 py-3";
 export default function Reminders({allowNepali,uid,visible,open,show,request,counts,noteTitle,visit}:{allowNepali:boolean,request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
+ const hold=useLongPress();
  const [items,set]=useState<Item[]>([]), [error,warn]=useState("");
  const [now,tick]=useState(0), [busy,wait]=useState(false);
  const [contacts,setContacts]=useState<Contact[]>([]);
@@ -91,6 +94,20 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
    const table=supabase.from("ns_reminders");
    void save((patch?table.update(patch):table.delete()).eq("id",i.id).eq("due_at",i.due_at));
  }
+ async function deleteReminder(i:Item){
+   const message=i.shared_by?"Remove your copy of “"+i.title+"”?":"Delete “"+i.title+"” and all shared copies?";
+   if(await confirmAction(message,i.shared_by?"Remove copy":"Delete reminder"))change(i,null);
+ }
+ function reminderActions(i:Item){
+   if(busy)return;
+   showActions(i.title,Bell,[
+     {label:i.done?"Reopen reminder":"Mark complete",icon:CheckCircle2,run:()=>change(i,{done:!i.done})},
+     ...(!i.shared_by?[{label:"Edit reminder",icon:Pencil,run:()=>compose(i)}]:[]),
+     ...(!i.done?[{label:"Snooze 10 min",icon:Clock,run:()=>change(i,{due_at:new Date(Date.now()+600000).toISOString()})}]:[]),
+     ...(i.note_id?[{label:"Open linked note",icon:FileText,run:()=>{setCalendar(false);visit(i.note_id!)}}]:[]),
+     {label:i.shared_by?"Remove copy":"Delete reminder",icon:Trash2,danger:true,run:()=>void deleteReminder(i)}
+   ]);
+ }
  const snooze=(i:Item)=><button disabled={busy} className={field+" text-sm text-zinc-900 dark:text-white"} onClick={()=>change(i,{due_at:new Date(Date.now()+600000).toISOString()})}>Snooze 10 min</button>;
  const add=<button onClick={()=>compose(null)} className={primary+" inline-flex items-center justify-center gap-2 shadow-sm text-sm"}><Plus size={18}/>New reminder</button>;
  const focus=due[0]||next;
@@ -104,7 +121,7 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
  <button className="flex items-center gap-2 font-semibold text-sm" onClick={()=>{pane("");if(calendar)setCalendar(false);else show(false)}}><ArrowLeft size={18}/>NoteStuff</button>
  {isDemo?<span className="text-xs">Demo · Changes reset on reload</span>:<button className="flex gap-2 items-center text-sm font-semibold" onClick={()=>pane("friends")}><Users size={18}/>Friends{contacts.some(c=>!c.accepted&&c.incoming)&&<span className="rounded-full size-2 bg-rose-500"/>}</button>}
  </div></header>
- {calendar?<Calendar allowNepali={allowNepali} now={now} items={items} edit={i=>compose(i)} add={day=>{
+ {calendar?<Calendar actions={reminderActions} allowNepali={allowNepali} now={now} items={items} edit={i=>compose(i)} add={day=>{
    compose(null);
    schedule(localTime(day.toISOString()).slice(0,10)+"T09:00");
  }}/>:<div className="max-w-5xl mx-auto p-4 sm:p-8 pb-24">
@@ -133,7 +150,7 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
  const count=contacts.filter(c=>c.shared.includes(i.id)).length;
  return <div key={i.id}>
  {(!index||label(shown[index-1])!==label(i))&&<h3 className={"mt-5 mb-2 font-semibold text-sm "+(late?"text-rose-500":"")}>{label(i)}</h3>}
- <article className="flex gap-3 p-4 sm:p-5 mb-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+ <article {...hold(()=>reminderActions(i))} className="flex gap-3 p-4 sm:p-5 mb-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
  <button disabled={busy} aria-label={(i.done?"Reopen ":"Complete ")+i.title} className="self-start text-indigo-500 py-0.5" onClick={()=>change(i,{done:!i.done})}>{i.done?<CheckCircle2/>:<Circle/>}</button>
  <div className="flex-1 min-w-0">
  <h4 className={"font-semibold break-words text-lg "+(i.done?"line-through opacity-60":"")}>{i.title}</h4>
@@ -154,11 +171,11 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
  const active=c.shared.includes(i.id);
  return <div className="flex items-center justify-between py-2 gap-2" key={c.person}>
  <span className="break-all">@{c.username}</span>
- <button disabled={busy} className={field} onClick={()=>{if(active||confirm("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the reminder title, time and priority. Linked notes stay private."))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
+ <button disabled={busy} className={field} onClick={async()=>{if(active||await confirmAction("Share a copy of “"+i.title+"” with @"+c.username+"? They will see the reminder title, time and priority. Linked notes stay private.","Share reminder",false))void save(supabase.rpc("ns_share_reminder",{item:i.id,person:c.person,enabled:!active}))}}>{active?"Stop sharing":"Share"}</button></div>
  })}
  </details>)}
  </div>
- <button className="self-start p-2 text-zinc-500 hover:text-rose-500" disabled={busy} aria-label={"Delete "+i.title} onClick={()=>confirm(i.shared_by?"Remove your copy?":"Delete this reminder and all shared copies?")&&change(i,null)}><Trash2 size={17}/></button>
+ <button className="self-start p-2 text-zinc-500 dark:text-zinc-300 hover:text-indigo-500" disabled={busy} aria-label={"Options for "+i.title} aria-haspopup="dialog" onClick={()=>reminderActions(i)}><Ellipsis size={20}/></button>
  </article></div>})}
  <p className="text-xs text-slate-500 dark:text-zinc-400 my-5">Keep NoteStuff open for web alerts.</p>
  </div>}

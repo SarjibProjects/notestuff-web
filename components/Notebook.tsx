@@ -1,9 +1,11 @@
+import {promptUser,confirmAction,showActions} from "@/components/AppDialog";
+import {useLongPress} from "@/lib/useLongPress";
 import NoteActions from "./NoteActions";
 import {removeFolder} from "../lib/removeFolder";
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
 import styles from "./Notebook.module.css";
-import { ArrowUp,FolderOpen,Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { Pencil,ArrowUp,FolderOpen,Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -22,10 +24,11 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
   notes: Note[]; open: (n: Note) => void; create: (folder: string, active: Category|null) => void;
   tag: (id: string, name: string) => void; loading: boolean;
 }) {
+  const hold=useLongPress();
   const [menu,options]=useState<{id:string;anchor:HTMLButtonElement}|null>(null);
   const selected=notes.find(n=>n.id===menu?.id);
-  function addTag(n:Note){
-    const name=prompt("Add tag");
+  async function addTag(n:Note){
+    const name=await promptUser("Add tag");
     if(name?.trim())tag(n.id,name.trim());
   }
   const [tree, setTree] = useState<Tree>(empty);
@@ -85,9 +88,9 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
     }else folders[crypto.randomUUID()]=next;
     if(await persist({...tree,folders},next))navigate(next);
   }
-  function deleteFolder(p:string){
+  async function deleteFolder(p:string){
     const destination=parent(p)||"My Notes";
-    if(!confirm('Delete “'+leaf(p)+'”? Notes and subfolders will move to “'+destination+'”. No notes will be deleted.'))return;
+    if(!await confirmAction('Delete “'+leaf(p)+'”? Notes and subfolders will move to “'+destination+'”. No notes will be deleted.',"Delete folder"))return;
     editFolder(null);
     void persist(removeFolder(tree,p),inside(path,p)?parent(p):path);
   }
@@ -113,6 +116,15 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       clear?.(next,view);
     }else go(next);
     if(scroller.current)scroller.current.scrollTop=0;
+  }
+  function folderActions(p:string){
+    if(busy)return;
+    showActions(leaf(p)||p,Folder,[
+      {label:"Open folder",icon:FolderOpen,run:()=>navigate(p)},
+      {label:"New subfolder",icon:FolderPlus,run:()=>{navigate(p);editFolder("")}},
+      {label:"Rename or move",icon:Pencil,run:()=>{navigate(p);editFolder(p)}},
+      {label:"Delete folder",icon:Trash2,danger:true,run:()=>void deleteFolder(p)}
+    ]);
   }
   function reset(next:typeof mode){
     navigate("",next);
@@ -182,13 +194,13 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       {children.length>0&&<div className={styles.folders+(list?" "+styles.list:"")}>
         {children.map(p=>{
           const count=totals.get(p)??0;
-          return <div key={p} className={styles.folder}>
+          return <div key={p} className={styles.folder} {...hold(()=>folderActions(p))}>
             <button aria-label={"Open folder "+p} onClick={()=>navigate(p)}>
               <Folder size={25} className="text-amber-500 shrink-0" fill="currentColor"/>
               <span className="min-w-0"><strong className="block truncate">{q?p:leaf(p)}</strong>
                 <small>{count} {count===1?"note":"notes"}</small></span>
             </button>
-            <button disabled={busy} aria-label={"Delete folder "+p} title="Delete folder" onClick={()=>deleteFolder(p)}><Trash2 size={16}/></button>
+            <button disabled={busy} aria-label={"Options for folder "+p} aria-haspopup="dialog" title="Folder options" onClick={()=>folderActions(p)}><Ellipsis size={18}/></button>
           </div>
         })}
       </div>}
@@ -206,7 +218,10 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
         const type=category(n),[,color,background]=paint[type];
         const [Icon]=paint[type], star=stars.includes(n.id);
         const paper=type==="Meeting notes"||n.first==="sticky"?"linear-gradient(-45deg,#efcf62 16px,#fff1b2 17px)":type==="Freeform"&&n.first==="text"?"#f7ecde":type==="Flowchart"?"#fde5de":background;
-        return <article key={n.id} className={styles.card} style={{"--paper":paper,"--ink":color} as React.CSSProperties}>
+        return <article key={n.id} {...hold(el=>{
+          const anchor=el.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+          if(anchor)options({id:n.id,anchor});
+        })} className={styles.card} style={{"--paper":paper,"--ink":color} as React.CSSProperties}>
           <div className="flex items-center">
             <span className={styles.label} style={{color}}><Icon size={16}/>{type}</span>
             <button className="p-2" aria-label={"Favorite "+n.title} aria-pressed={star} onClick={()=>toggle(n.id)}><Star size={17} fill={star?"#ffbf44":"none"}/></button>
