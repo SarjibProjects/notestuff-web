@@ -1,7 +1,8 @@
+import {removeFolder} from "../lib/removeFolder";
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
 import styles from "./Notebook.module.css";
-import { Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { Trash2,Star,LayoutGrid,List,NotebookPen,Bell, Folder, Ellipsis, Search, Tag, ArrowUpDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 import {categories,category,userTags,type Category,type Summary as Note} from "../lib/noteKinds";
@@ -73,6 +74,11 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
     if(kind)clear?.();setMode("notes");setLocal(null);void persist({...tree, folders}, next);
     search("");
   }
+  function deleteFolder(p:string){
+    const destination=parent(p)||"My Notes";
+    if(!confirm('Delete “'+leaf(p)+'”? Notes and subfolders will move to “'+destination+'”. No notes will be deleted.'))return;
+    void persist(removeFolder(tree,p),inside(path,p)?parent(p):path);
+  }
   const q = query.toLowerCase().trim();
   const location = (n: Note) => tree.folders[tree.locations[n.id]] || "";
   const [local,setLocal]=useState<Category|null>(null);
@@ -93,7 +99,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
   }
   const active=mode==="notes"?(kind||local):null;
   useBack(!!local,()=>setLocal(null),3);
-  const shown = notes.filter(n => (mode!=="favorites"||stars.includes(n.id))&&(!active||category(n)===active)&&(q ? [n.title,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q) : active || !path || location(n)===path));
+  const shown = notes.filter(n => (mode!=="favorites"||stars.includes(n.id))&&(!active||category(n)===active)&&(q ? [n.title,n.heading,category(n),location(n),...userTags(n)].join(" ").toLowerCase().includes(q) : active || !path || location(n)===path));
   if (az) shown.sort((a,b) => (a.title||"").localeCompare(b.title||""));
   const children = active||mode==="favorites"?[]:paths.filter(p => q ? p.toLowerCase().includes(q) : parent(p) === path);
   const action = "rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 shadow-sm px-3 py-2.5 text-sm font-medium inline-flex gap-2 items-center disabled:opacity-50";
@@ -120,9 +126,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       {onReminders&&<button type="button" onClick={onReminders} className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
       {path && path.split("/").map((part,i,all)=><button key={i} className="flex items-center gap-1" onClick={()=>{go(all.slice(0,i+1).join("/"));search("");}}><ChevronRight size={14}/>{part}</button>)}
       {here && !q && <><button disabled={busy} className="text-indigo-500 ml-auto" onClick={()=>folder(path)}>Rename</button>
-      {!children.length && !shown.length && !loading && <button disabled={busy} onClick={()=>{
-        const folders={...tree.folders}; delete folders[here]; void persist({...tree,folders},parent(path));
-      }}>Remove empty folder</button>}</>}
+      <button disabled={busy} className="text-red-700 dark:text-red-300" onClick={()=>deleteFolder(path)}>Delete folder</button></>}
     </nav>
     {error && <p role="alert" className="text-red-500">{error}</p>}
     <div className={styles.filters}>
@@ -130,7 +134,9 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
       {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{setMode("notes");if(choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
     </div>
     <div className={styles.grid+(list?" "+styles.list:"")}>
-      {children.map(p=><button key={p} className="flex items-center gap-3 rounded-2xl p-4 text-left bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-800 ring-1 ring-amber-200" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>)}
+      {children.map(p=><div key={p} className="flex items-center min-w-0 rounded-2xl pr-1 text-left bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 dark:ring-amber-800 ring-1 ring-amber-200"><button className="min-w-0 flex-1 flex gap-2 items-center py-4 pl-3" onClick={()=>{setMode("notes");go(p);search("");}}><Folder size={24} className="text-amber-500 shrink-0"/><span className="truncate">{q?p:leaf(p)}</span></button>
+        <button type="button" disabled={busy} aria-label={"Delete folder "+p} title="Delete folder" className="p-3 rounded-xl hover:bg-red-100 hover:text-red-800" onClick={()=>deleteFolder(p)}><Trash2 size={17}/></button>
+      </div>)}
       {mode!=="folders"&&shown.map(n=>{
         const type=category(n),[,color,background]=paint[type];
         const [Icon]=paint[type], star=stars.includes(n.id);
@@ -173,6 +179,7 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
 type Row={text?:string}[];
 function Preview({note:n}:{note:Note&{row0?:Row;row1?:Row;row2?:Row;row3?:Row;excerpt?:string;body?:string;diagram?:string;stroke0?:number[];stroke1?:number[];stroke2?:number[]}}){
   const kind=category(n);
+  if(kind==="Text")return <p>{n.heading&&<strong>{n.heading}<br/></strong>}{n.body?.slice(0,180)}</p>;
   if(n.diagram||kind==="Mermaid"||kind==="Flowchart")return <DiagramThumbnail source={n.diagram||""} kind={kind}/>;
   const rows=[n.row0,n.row1,n.row2,n.row3].filter((r):r is Row=>Array.isArray(r));
   if(kind==="Checklist"){

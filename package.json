@@ -12,6 +12,10 @@
     "test:regression": "node tests/regression.mjs"
   },
   "dependencies": {
+    "@fontsource/caveat": "6.0.2",
+    "@fontsource/dancing-script": "6.0.2",
+    "@fontsource/kalam": "6.0.0",
+    "@fontsource/special-elite": "6.0.0",
     "@supabase/supabase-js": "^2.47.10",
     "konva": "^10.0.2",
     "lucide-react": "^0.460.0",

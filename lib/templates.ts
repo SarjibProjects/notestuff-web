@@ -1,7 +1,7 @@
 export type Cell = {text:string; sum?:boolean; checkbox?:boolean};
 export type Spec = {name:string; headers:string[]; rows:number; sums:number[]; check?:boolean; days?:boolean};
 export type Seed = ReturnType<typeof build>;
-export const choices = ["Blank","Checklist","Tables","Expense tracker","Meeting notes","Weekly planner","Mermaid","Flowchart"] as const;
+export const choices = ["Blank","Text","Checklist","Tables","Expense tracker","Meeting notes","Weekly planner","Mermaid","Flowchart"] as const;
 export type Kind = typeof choices[number];
 export const basic = (i:number):Spec=>({name:"Table "+(i+1),headers:["Item","Value"],rows:4,sums:[1]});
 const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
@@ -18,7 +18,12 @@ export function total(rows:Cell[][],column:number){
 }
 
 export type DiagramNote={id:string;type:"mermaid"|"flowchart";x:number;y:number;source:string;notes:string;tools?:string};
+export type PaperNote={id:string;type:"paper";x:number;y:number;heading:string;body:string;font:string;theme:string;ink:string};
 export function build(kind:Kind,specs:Spec[],across:boolean){
+  if(kind==="Text"){
+    const page:PaperNote={id:crypto.randomUUID(),type:"paper",x:0,y:0,heading:"",body:"",font:"Handwritten",theme:"Auto",ink:""};
+    return [page];
+  }
   if(kind==="Mermaid"||kind==="Flowchart"){
     const note:DiagramNote={id:crypto.randomUUID(),type:kind==="Mermaid"?"mermaid":"flowchart",x:0,y:0,
       source:kind==="Mermaid"?`flowchart LR

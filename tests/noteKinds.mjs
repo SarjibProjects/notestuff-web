@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {category,autoTag,userTags} from "../lib/noteKinds.ts";
 import {build,basic} from "../lib/templates.ts";
-for (const kind of ["Blank","Checklist","Tables","Expense tracker","Meeting notes","Weekly planner"]){
+for (const kind of ["Blank","Text","Checklist","Tables","Expense tracker","Meeting notes","Weekly planner"]){
  test(kind+" remains categorized after renaming",()=>{
   const tag=autoTag(build(kind,[basic(0)],false));
   const note={title:"New name",tags:[tag,"Travel"]};
