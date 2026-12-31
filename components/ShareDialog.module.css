@@ -1,0 +1,52 @@
+.dialog {
+  --ink:#202039;--quiet:#5e6277;--accent:#5044c7;--surface:white;--line:#e3e4ef;
+  --soft:#f4f5fa;--tint:#eeecff;--danger:#bd3046;
+  margin:auto;padding:0;border:none;border-radius:22px;width:min(460px,94vw);
+  max-width:94vw;max-height:none;background:var(--surface);color:var(--ink);
+  box-shadow:0 24px 80px #10112b38;overflow:hidden;text-align:left;font-size:14px;
+}
+.dialog::backdrop {background:#0c102552;backdrop-filter:blur(5px)}
+.frame {display:flex;flex-direction:column;max-height:90dvh}
+.dialog header,.line,.member,.segment,.dialog button,.badge,.field {display:flex;align-items:center;gap:8px}
+.dialog header {padding:17px 20px;gap:12px;flex:none;border-bottom:1px solid var(--line)}
+.dialog header div,.field,.person {min-width:0;flex:1}
+.dialog h2 {font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.025em}
+.dialog p,.person small {font-size:12.5px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
+.dialog header p,.person strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge {width:40px;height:40px;flex:none;background:var(--tint);color:var(--accent);justify-content:center;border-radius:13px;font-weight:600}
+.dialog button {justify-content:center;flex:none;min-height:40px;border-radius:11px;font-weight:600;padding:0 12px;cursor:pointer;font-size:13px}
+.dialog button:hover:enabled {filter:brightness(.93);background-color:var(--soft)}
+.dialog button:disabled {opacity:.55;cursor:default}
+.dialog header button,.dialog .refresh {width:40px;padding:0;color:var(--quiet)}
+.dialog header button {border-radius:50%;background:var(--soft)}
+.body {overflow-y:auto;overscroll-behavior:contain;padding:18px 20px}
+.body section {display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.body section+section {margin-top:17px;padding-top:16px;border-top:1px solid var(--line)}
+.dialog h3,.dialog label {font-size:14px;font-weight:650}
+.line {justify-content:space-between}
+.segment {background:var(--soft);padding:4px;gap:3px;border-radius:14px}
+.segment button,.actions button {flex:1;padding:0 5px;color:var(--quiet)}
+.segment button[aria-pressed=true] {background:var(--surface);box-shadow:0 1px 5px #22244820;color:var(--accent)}
+.field {padding:0 12px;border-radius:11px;background:var(--soft);border:1px solid var(--line);color:var(--quiet)}
+.field:focus-within {border-color:var(--accent)}
+.field svg {flex:none}
+.field input {width:100%;min-width:0;background:transparent;color:var(--ink);border:0;padding:0;height:41px;outline:none;text-overflow:ellipsis;font-size:14px}
+.dialog .primary,.dialog .primary:hover:enabled {background:#5547d5;color:white;min-height:43px}
+.actions button:not(.primary),.member button:not(.danger) {background:var(--tint);color:var(--accent)}
+.dialog .danger {color:var(--danger);padding:0 4px;font-size:12px}
+.member {flex-wrap:wrap;gap:6px}
+.member .badge {width:32px;height:32px;border-radius:50%}
+.person {min-width:70px}
+.member button {font-size:12px;padding:0 8px;min-height:36px}
+.dialog .status {margin-top:10px;background:var(--tint);color:var(--accent);padding:10px;border-radius:10px}
+.dialog footer {margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.dialog footer button {margin:auto}
+@media(max-width:420px){
+  .body,.dialog header {padding:14px}
+  .dialog header {gap:8px}
+  .dialog h2 {font-size:16px}
+  .member {row-gap:2px}
+}
+@media(prefers-color-scheme:dark){
+  .dialog {--ink:#f3f2ff;--quiet:#bdbdd0;--accent:#c1baff;--surface:#1d1e28;--line:#373946;--soft:#292b38;--tint:#35315a;--danger:#ff98a5}
+}
