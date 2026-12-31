@@ -10,6 +10,7 @@ import {
   Club,
   Gamepad2,
 } from "lucide-react";
+import Ludo from "./Ludo";
 import Rally from "./Rally";
 import { supabase, isDemo } from "@/lib/supabase";
 import { useBack } from "@/lib/useBack";
@@ -50,8 +51,15 @@ export default function Games({ close }: { close: () => void }) {
     [offline, disconnect] = useState(false);
   const sequence = useRef(0);
   const [solo, setSolo] = useState<Solo | null>(null);
+  const [computerFirst, first] = useState(false),
+    [fourPlayers, four] = useState(true);
   const local = id === "solo" || game === "Ridge Run";
   const room = id === "solo" ? solo : rooms.find((g) => g.id === id);
+  const resume =
+    solo?.kind === game &&
+    solo.status === "playing" &&
+    (game !== "Tic-tac-toe" || solo.seat === Number(computerFirst)) &&
+    (game !== "Ludo" || (solo.board.pieces.length === 16) === fourPlayers);
   const back = () => {
     warn("");
     if (id) join("");
@@ -111,7 +119,13 @@ export default function Games({ close }: { close: () => void }) {
     }
   }
   useEffect(() => {
-    if (id !== "solo" || !solo || solo.status !== "playing" || solo.turn !== 1) return;
+    if (
+      id !== "solo" ||
+      !solo ||
+      solo.status !== "playing" ||
+      solo.turn === solo.seat
+    )
+      return;
     const timer = setTimeout(
       () => setSolo(playSolo(solo, computerChoice(solo))),
       550,
@@ -120,7 +134,7 @@ export default function Games({ close }: { close: () => void }) {
   }, [id, solo]);
   function start(kind: string) {
     warn("");
-    setSolo(startSolo(kind));
+    setSolo(startSolo(kind, computerFirst, fourPlayers));
     join("solo");
     pick("");
     choose("");
@@ -183,7 +197,9 @@ export default function Games({ close }: { close: () => void }) {
           <div className="space-y-4">
             <p className="text-sm text-zinc-500 dark:text-zinc-300 break-all">
               {local
-                ? "Playing against the computer"
+                ? room.kind === "Ludo" && room.board.pieces.length === 16
+                  ? "Playing against three computers"
+                  : "Playing against the computer"
                 : "Playing with @" + room.username}
             </p>
             {room.status === "pending" ? (
@@ -301,16 +317,45 @@ export default function Games({ close }: { close: () => void }) {
               </div>
             ) : (
               <div className={card + " space-y-3"}>
+                {(game === "Tic-tac-toe" || game === "Ludo") && (
+                  <fieldset>
+                    <legend className="mb-2 font-semibold">
+                      {game === "Ludo"
+                        ? "Computer opponents"
+                        : "Who starts as X?"}
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(game === "Ludo"
+                        ? ["One", "Three"]
+                        : ["You", "Computer"]
+                      ).map((label, i) => (
+                        <button
+                          key={label}
+                          aria-pressed={
+                            (game === "Ludo" ? fourPlayers : computerFirst) ===
+                            Boolean(i)
+                          }
+                          className={
+                            button + " aria-pressed:ring-2 ring-indigo-500"
+                          }
+                          onClick={() =>
+                            game === "Ludo" ? four(!!i) : first(!!i)
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
                 <button
                   className={primary + " w-full"}
                   onClick={() => {
-                    if (solo?.kind === game) join("solo");
+                    if (resume) join("solo");
                     else start(game);
                   }}
                 >
-                  {solo?.kind === game
-                    ? "Resume against computer"
-                    : "Play against computer"}
+                  {resume ? "Resume against computer" : "Play against computer"}
                 </button>
                 <h2 className="font-semibold border-t border-zinc-500/20 pt-3">
                   Invite a friend
@@ -556,135 +601,6 @@ function ChessBoard({ room, can, move }: Play) {
       </div>
       <p className="text-sm break-words">
         {chess.history().join(" ") || "Choose a piece to see legal moves."}
-      </p>
-    </>
-  );
-}
-function Ludo({ room, can, move }: Play) {
-  const { pieces, die, last } = room.board;
-  const live = can && room.status === "playing";
-  const positions = pieces.map((p, i) =>
-    p < 0
-      ? -1
-      : p < 52
-        ? (p + (i >= 4 ? 26 : 0)) % 52
-        : p + 6 * Math.floor(i / 4),
-  );
-  const colors = ["#5145cd", "#be4033"];
-  function cell(k: number, x: number, y: number) {
-    const tokens = positions
-      .map((p, i) => (p === k ? i : -1))
-      .filter((i) => i >= 0);
-    return (
-      <g key={k}>
-        <rect
-          x={x - 9}
-          y={y - 9}
-          width={18}
-          height={18}
-          rx={4}
-          fill={
-            k >= 52
-              ? colors[k >= 58 ? 1 : 0]
-              : [0, 8].includes(k % 13)
-                ? "#facc64"
-                : "#e4e5f2"
-          }
-        />
-        {tokens.map((i, j) => (
-          <g
-            key={i}
-            transform={
-              "translate(" +
-              (x + (tokens.length === 1 ? 0 : (j % 2) * 8 - 4)) +
-              "," +
-              (y + (tokens.length <= 2 ? 0 : Math.floor(j / 2) * 8 - 4)) +
-              ")"
-            }
-          >
-            <circle
-              r={tokens.length > 1 ? 5 : 9}
-              fill={colors[i >= 4 ? 1 : 0]}
-              stroke="white"
-            />
-            <text textAnchor="middle" y="3" fill="white" fontSize="9">
-              {(i % 4) + 1}
-            </text>
-          </g>
-        ))}
-      </g>
-    );
-  }
-  return (
-    <>
-      <Turn room={room} />
-      <p className="text-sm">
-        You play {room.seat ? "red" : "purple"} ·{" "}
-        {last ? "Last roll " + last : "Roll a six to start"}
-      </p>
-      <svg
-        viewBox="0 0 284 284"
-        className="max-w-sm mx-auto"
-        aria-label="Ludo track"
-      >
-        {Array.from({ length: 52 }, (_, i) =>
-          cell(
-            i,
-            12 + 20 * (i < 13 ? i : i < 26 ? 13 : i < 39 ? 39 - i : 0),
-            12 + 20 * (i < 13 ? 0 : i < 26 ? i - 13 : i < 39 ? 13 : 52 - i),
-          ),
-        )}
-        {Array.from({ length: 12 }, (_, i) =>
-          cell(
-            52 + i,
-            i < 6 ? 32 + i * 20 : 252 - (i - 6) * 20,
-            i < 6 ? 32 + i * 20 : 252 - (i - 6) * 20,
-          ),
-        )}
-        {[0, 1].map((s) => (
-          <text
-            key={s}
-            x={s ? 76 : 208}
-            y={s ? 208 : 76}
-            fill="currentColor"
-            fontSize={12}
-            textAnchor="middle"
-          >
-            {s ? "Red" : "Purple"} ·{" "}
-            {pieces.slice(s * 4, s * 4 + 4).filter((x) => x === 57).length}/4
-          </text>
-        ))}
-      </svg>
-      {!die ? (
-        <button
-          disabled={!live}
-          className={primary + " w-full"}
-          onClick={() => move("roll")}
-        >
-          Roll die
-        </button>
-      ) : (
-        <p>Rolled {die} · Choose a token</p>
-      )}
-      <div className="grid grid-cols-4 gap-1">
-        {pieces.slice(room.seat * 4, room.seat * 4 + 4).map((p, i) => (
-          <button
-            className={button}
-            key={i}
-            disabled={!live || !die || (p < 0 ? die !== 6 : p + die > 57)}
-            onClick={() => move(String(i))}
-          >
-            {i + 1}
-            <br />
-            {p < 0 ? "Base" : p === 57 ? "Home" : p + 1}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs leading-relaxed">
-        Move clockwise from the top left (purple) or bottom right (red). Six
-        releases a token or moves six and earns another roll. Gold spaces are
-        safe. Landing on opponents elsewhere sends them back. Bring all four
-        home by exact roll.
       </p>
     </>
   );
