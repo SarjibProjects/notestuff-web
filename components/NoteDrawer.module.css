@@ -1,29 +1,34 @@
 .bar {
-  display:flex;align-items:center;gap:4px;height:56px;flex:none;padding:6px 10px;
-  background:white;color:#373849;border-bottom:1px solid #8883;
+  position:relative;z-index:31;flex:none;padding:4px 5px;background:white;
+  color:#373849;border-bottom:1px solid #8883;
 }
-.bar button {display:flex;align-items:center;justify-content:center;gap:5px;min-width:42px;height:42px;padding:0 9px;border-radius:12px;font-size:14px;font-weight:600}
-.bar button:first-child,.bar button:hover:enabled {background:#8383ae1c}
-.bar button[aria-expanded=true] svg {transform:rotate(180deg)}
-.bar button.save,.bar button.save:hover:enabled {background:#5145cc;color:white;padding:0 13px}
-.bar button:disabled {opacity:.45}
-@media(max-width:540px){
-  .bar {gap:0;padding:6px}
-  .bar button span {display:none}
-  .bar>span {width:0;font-size:0}
-  .bar button.save {padding:0 9px}
+.row {display:flex;align-items:center;flex-wrap:wrap}
+.row + .row {margin-top:4px;border-top:1px solid #8883;padding-top:4px}
+.row button {
+  flex:0 0 34px;height:34px;display:grid;place-items:center;padding:0;
+  border-radius:9px;background:transparent;
 }
-@media(max-width:350px){
-  .bar button {min-width:36px;padding:0 5px}
-  .bar button.save svg {display:none}
+.row svg {width:16px;height:16px}
+.row button:disabled {opacity:.4}
+.row button:hover:enabled,.row button[aria-expanded=true],.actions button:hover {background:#8181ba24}
+.row button[aria-controls=extra-tools][aria-expanded=true] svg {transform:rotate(180deg)}
+.row button.save,.row button[aria-pressed=true] {background:#5145cc;color:white}
+.row button.save:hover:enabled,.row button[aria-pressed=true]:hover:enabled {background:#4338b3}
+.actions {
+  position:absolute;top:100%;right:5px;width:min(208px,95%);padding:5px;
+  border:1px solid #8884;border-radius:14px;box-shadow:0 8px 28px #0003;
+  background:inherit;max-height:55dvh;overflow:auto;
 }
+.actions button {display:flex;align-items:center;gap:10px;width:100%;border-radius:9px;padding:10px;font-size:14px}
+.actions button[data-danger=true] {color:#bd293a}
+@media(prefers-color-scheme:dark){.actions button[data-danger=true] {color:#ff9ba6}}
 .panel {
-  position:absolute;z-index:31;inset:56px 0 auto;
-  background:white;color:#242534;max-height:calc(100% - 56px);
+  position:absolute;z-index:31;inset:100% 0 auto;
+  background:white;color:#242534;max-height:60dvh;
   overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 18px;
   box-shadow:0 12px 24px #11122321;border-radius:0 0 18px 18px;font-size:14px;
 }
-.panel h3 {font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;margin:16px 0 8px;color:#61657a}
+.panel h3 {font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;margin:0 0 8px;color:#61657a}
 .grid,.table {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(105px,100%),1fr));gap:6px}
 .grid button,.table button,.table select {display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;line-height:1.2;border:1px solid #8883;font-size:13px;padding:8px;border-radius:11px;text-align:left}
 .grid svg {flex-shrink:0}
@@ -46,10 +51,3 @@
 .style h3 {width:100%}
 .style label {max-width:100%}
 .table {grid-template-columns:repeat(auto-fill,minmax(min(146px,100%),1fr))}
-.panel > .grid:first-child {display:flex;justify-content:flex-end}
-.panel > .grid:first-child button {flex-direction:row;min-height:40px;gap:7px;padding:6px 12px;background:#8383ae14}
-.panel > .grid:first-child + h3 {margin-top:-29px;margin-bottom:20px;max-width:calc(100% - 120px)}
-@media(max-width:540px){
-  .grid {grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
-  .grid button {padding:7px 3px}
-}
