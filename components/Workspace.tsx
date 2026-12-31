@@ -27,7 +27,7 @@ import Friends from "@/components/Friends";
 import {products,noteLink,type Product} from "@/lib/products";
 
 const Canvas=dynamic(()=>import("@/components/Canvas"),{ssr:false,loading:()=> <p className="p-4">Opening canvas…</p>});
-import { Bell, Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
+import { CalendarDays, NotebookPen, Bell, Menu, X, LogOut, Download, Trash2, FolderOpen, ArrowLeft, StickyNote, Sun, Users, Heart, MessageCircle, Share2, Camera, Smile, Plus } from "lucide-react";
 import Calculator from "./Calculator";
 import {Calculator as CalculatorIcon} from "lucide-react";
 import Reminders from "./Reminders";
@@ -37,7 +37,7 @@ type Space = "notes" | "myday" | "social";
 
 export default function Workspace({product}:{product:Product}) {
   const brand=products[product];
-  const notesOnly=product==="notes", journalOnly=product==="myday";
+  const journalOnly=product==="myday";
   const Logo=journalOnly?Sun:StickyNote;
   const demoUrl=()=>location.origin+location.pathname;
   const resetDemo=()=>location.assign(location.pathname);
@@ -96,7 +96,7 @@ export default function Workspace({product}:{product:Product}) {
   const [mood, setMood] = useState("neutral");
   const [dayNote, setDayNote] = useState("");
   const [syncError,setSyncError]=useState("");
-  const inbox=useMoodInbox(notesOnly?null:userId,space==="social");
+  const inbox=useMoodInbox(userId,space==="social");
   const [moodRevision,refreshMood]=useState(0);
   const [shareToSocial, setShareToSocial] = useState(false);
   const [settings, showSettings] = useState(false);
@@ -110,10 +110,10 @@ export default function Workspace({product}:{product:Product}) {
   const [dayStatus,dayMessage]=useState("");
   const {notes,setNotes,notesLoading,loadNotesList,addTagToNote}=useLibrary(userId,journalOnly);
   const {myDayHistory,setMyDayHistory,loadMyDayHistory,story,setStory,storyLoading,generateStory}
-    =useHistory(notesOnly?null:userId,dayMessage);
+    =useHistory(userId,dayMessage);
   const {socialPosts,setSocialPosts,feedBox,audiblePost,socialLoading,openComments,setOpenComments,
     likedPosts,feedFilter,filterFeed,limitFeed,hasMore,feedError,loadSocialFeed,toggleLike}
-    =useSocialFeed(notesOnly?null:userId,space==="social",dayQueue);
+    =useSocialFeed(userId,space==="social",dayQueue);
   const [avatars,setAvatars]=useState<Record<string,string|null>>({});
   const user = savedHandle && savedHandle.id===userId ? savedHandle.username : "";
   const authorIds=Array.from(new Set([userId,...socialPosts.map(post=>post.user_id)].filter(Boolean))).sort().join(",");
@@ -524,6 +524,8 @@ export default function Workspace({product}:{product:Product}) {
   useBack(inboxOpen,()=>showInbox(false),16);
   const [reminderNote,requestReminder]=useState<{id:string,title:string}|null>(null);
   const [noteCounts,setNoteCounts]=useState<Record<string,number>>({});
+  const mobileLibrary=useRef<{home:()=>void;add:()=>void}>(null);
+  const [calendar,setCalendar]=useState(false);
   const [remindersOpen,showReminders]=useState(false);
   useBack(remindersOpen,()=>showReminders(false),17);
   useBack(menuOpen,()=>setMenuOpen(false),12);
@@ -542,7 +544,8 @@ export default function Workspace({product}:{product:Product}) {
       if(leave.current&&!(await leave.current()))return;
       const prev=trail.current.pop();
       if(!prev){
-        if(notesOnly){
+        if(brand.home==="notes"){
+          setSpace("notes");
           if(view==="canvas"||categoryFilter){setView("notes");chooseCategory(null);setCurrentNoteId(null);void loadNotesList()}
           return;
         }
@@ -620,7 +623,7 @@ export default function Workspace({product}:{product:Product}) {
   const openReminders=()=>{
     setMenuOpen(false);
     if(!isDemo&&!userId)return;
-    showReminders(true);
+    setCalendar(false);showReminders(true);
   };
   const remindNote=(note:Summary)=>{
     requestReminder({id:note.id,title:note.title||"Untitled"});
@@ -628,6 +631,9 @@ export default function Workspace({product}:{product:Product}) {
   };
   const toolsMenu=!journalOnly&&<section aria-label="Tools" className="mt-3 border-t border-zinc-200 dark:border-zinc-700 pt-3">
     <h2 className="px-3 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Tools</h2>
+    <button className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={()=>{setMenuOpen(false);showReminders(false);setCalendar(true)}}>
+      <CalendarDays size={18}/>Calendar
+    </button>
     <button className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={()=>{setMenuOpen(false);setCalculator(true)}}>
       <CalculatorIcon size={18}/>Calculator
     </button>
@@ -645,7 +651,36 @@ export default function Workspace({product}:{product:Product}) {
     { id: "myday" as Space, label: "My Day", icon: Sun },
     { id: "social" as Space, label: "Social", icon: Users },
     { id: "notes" as Space, label: "My Notes", icon: FolderOpen },
-  ].filter(({id})=>notesOnly?id==="notes":journalOnly?id!=="notes":true);
+  ].filter(({id})=>!journalOnly||id!=="notes");
+
+  function switchTab(next:Space){
+    showReminders(false);
+    if(next==="notes"&&space==="notes"&&view==="notes"){
+      mobileLibrary.current?.home();
+      return;
+    }
+    if(next===space&&next!=="notes")return;
+    void go(()=>{
+      setSpace(next);
+      setView("notes");
+      if(next==="notes"){chooseCategory(null);void loadNotesList()}
+    });
+  }
+  const tabStyle="relative flex flex-col items-center justify-center gap-1 min-h-12 text-[11px] font-medium aria-pressed:text-orange-700 dark:aria-pressed:text-orange-300";
+  const mobileNav=<nav aria-label="Main navigation" className={(remindersOpen?"fixed bottom-0 inset-x-0 z-10 ":"shrink-0 ")+
+    "md:hidden grid grid-cols-5 items-center border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"}>
+    <button className={tabStyle} aria-pressed={!remindersOpen&&space==="notes"} onClick={()=>switchTab("notes")}><NotebookPen size={22}/>Notes</button>
+    <button className={tabStyle} aria-pressed={remindersOpen} onClick={openReminders}><Bell size={22}/>Reminder</button>
+    <button aria-label="New note" className="justify-self-center grid place-items-center size-12 bg-[#eb5933] text-white rounded-full" onClick={()=>{
+      showReminders(false);
+      if(space==="notes"&&view==="notes"&&!remindersOpen&&mobileLibrary.current)mobileLibrary.current.add();
+      else pickTemplate("");
+    }}><Plus size={28}/></button>
+    <button className={tabStyle} aria-pressed={!remindersOpen&&space==="myday"} onClick={()=>switchTab("myday")}><Sun size={22}/>My Day</button>
+    <button className={tabStyle} aria-pressed={!remindersOpen&&space==="social"} onClick={()=>switchTab("social")}><Users size={22}/>Social
+      {inbox.unread>0&&<span aria-label={inbox.unread+" unread mood updates"} className="absolute right-1 top-0 bg-indigo-600 text-white rounded-full px-1.5">{inbox.unread}</span>}
+    </button>
+  </nav>;
 
   return (
     <div ref={shell} className={(space==="notes"&&view==="canvas"?"fixed inset-x-0 top-0 ":"")+"group/shell flex h-[100dvh] overflow-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"}>
@@ -659,7 +694,7 @@ export default function Workspace({product}:{product:Product}) {
             {title:"Explore the note library",hint:"Try a checklist, a weekly plan or the trip budget.",act:()=>{chooseCategory(null);setSpace("notes");setView("notes");void loadNotesList()}},
             {title:"Open the project canvas",hint:"Edit the diagram. Open Chat to try a call and summarize it.",act:()=>{const n=notes.find(n=>n.id==="trail-map");if(n)openLibraryNote(n);else notifyUser("Reset the demo to restore this note.")}},
             {title:"Edit Maya’s profile",hint:"Try a new bio, avatar or email verification.",act:()=>showSettings(true)}
-          ].filter((_,i)=>i===4||(i<2?!notesOnly:!journalOnly)).map((v,i)=><button key={v.title} className="w-full flex text-left gap-3 py-3 border-t border-zinc-200 dark:border-zinc-700" onClick={()=>{setTour(false);if(v.title==="Edit Maya’s profile")v.act();else void go(v.act)}}>
+          ].filter((_,i)=>i===4||i<2||!journalOnly).map((v,i)=><button key={v.title} className="w-full flex text-left gap-3 py-3 border-t border-zinc-200 dark:border-zinc-700" onClick={()=>{setTour(false);if(v.title==="Edit Maya’s profile")v.act();else void go(v.act)}}>
             <span className="rounded-full bg-indigo-100 text-indigo-800 size-7 grid place-items-center shrink-0 text-xs font-bold">{i+1}</span><span><strong className="block text-sm">{v.title}</strong><span className="text-xs text-zinc-500 dark:text-zinc-400">{v.hint}</span></span>
           </button>)}
           <div className="flex items-center justify-between mt-3"><button className="text-sm text-indigo-500" onClick={()=>resetDemo()}>Reset demo</button>
@@ -707,7 +742,7 @@ export default function Workspace({product}:{product:Product}) {
         {/* Top bar */}
         <header className="flex items-center justify-between px-2 py-2 md:px-4 md:py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <button onClick={() => setMenuOpen(true)} className="md:hidden p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <button aria-label="Open menu" onClick={() => setMenuOpen(true)} className="md:hidden p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
               <Menu size={20} />
             </button>
             {isLoggedIn && (
@@ -739,12 +774,12 @@ export default function Workspace({product}:{product:Product}) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {(isDemo||userId)&&!journalOnly&&<Reminders allowNepali={origin==="NP"} request={reminderNote} counts={setNoteCounts}
+            {(isDemo||userId)&&!journalOnly&&<Reminders calendar={calendar} setCalendar={setCalendar} navigation={mobileNav} allowNepali={origin==="NP"} request={reminderNote} counts={setNoteCounts}
               noteTitle={id=>notes.find(n=>n.id===id)?.title||"Open note"}
               visit={id=>{
                 const note=notes.find(n=>n.id===id);
                 if(!note){notifyUser("Note unavailable. Refresh your library.");return}
-                if(view==="canvas"&&currentNoteId===id){showReminders(false);return}
+                if(space==="notes"&&view==="canvas"&&currentNoteId===id){showReminders(false);return}
                 void go(()=>{showReminders(false);openLibraryNote(note)})
               }} key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
             {!isDemo&&space==="notes"&&view==="notes"&&<button className="rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-200 px-3 py-2 text-sm font-medium" onClick={()=>showInbox(true)}>Shared</button>}
@@ -788,10 +823,10 @@ export default function Workspace({product}:{product:Product}) {
 
         {/* Content area */}
         <main ref={main} onScrollCapture={e=>{if(e.target===main.current?.firstElementChild)offsets.current[keyOf(route)]=(e.target as HTMLElement).scrollTop}} className="flex-1 min-h-0 overflow-hidden relative">
-          {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-28 md:bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
+          {space==="notes"&&view==="notes"&&hasDraft&&<button className="absolute z-30 bottom-4 right-4 bg-indigo-600 rounded-full px-4 py-2 text-white shadow" onClick={()=>{setCurrentNoteId(null);setSaveTitle("Untitled Note");resetEditor(v=>v+1);setView("canvas")}}>Resume draft</button>}
           {creatingFolder!==null && <TemplatePicker close={()=>pickTemplate(null)} create={handleNewNote}/>}
           {space === "notes" && view === "notes" && (
-            <Notebook onNoteReminder={remindNote} counts={noteCounts} onReminders={openReminders} remove={deleteNote} library={libraryState} key={libraryKey+":"+libraryVersion} kind={categoryFilter} choose={chooseCategory} clear={(path="",mode="notes")=>{library.current.home={path,query:"",az:libraryState.az,scroll:0,mode};chooseCategory(null)}} notes={notes} loading={notesLoading} tag={addTagToNote}
+            <Notebook mobile={mobileLibrary} onNoteReminder={remindNote} counts={noteCounts} onReminders={openReminders} remove={deleteNote} library={libraryState} key={libraryKey+":"+libraryVersion} kind={categoryFilter} choose={chooseCategory} clear={(path="",mode="notes")=>{library.current.home={path,query:"",az:libraryState.az,scroll:0,mode};chooseCategory(null)}} notes={notes} loading={notesLoading} tag={addTagToNote}
               create={(folder,active)=>{
                 if(!active){pickTemplate(folder);return}
                 const kind=active==="Freeform"?"Blank":active;
@@ -1008,7 +1043,8 @@ export default function Workspace({product}:{product:Product}) {
         </main>
 
         {/* Mobile Bottom Navigation */}
-        {!notesOnly&&<nav className="md:hidden group-data-[keyboard=true]/shell:hidden flex items-center justify-around border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shrink-0">
+        {!journalOnly&&!remindersOpen&&!calendar&&!(space==="notes"&&view==="canvas")&&mobileNav}
+        {journalOnly&&<nav className="md:hidden group-data-[keyboard=true]/shell:hidden flex items-center justify-around border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shrink-0">
           
           {spaces.map((s) => {
             const Icon = s.icon;

@@ -14,14 +14,14 @@ type Item={note_id?:string|null,shared_by:string|null,id:string,title:string,due
 const rank={High:0,Medium:1,Low:2};
 const field="rounded-xl border border-zinc-400/50 px-3 py-2 bg-white dark:bg-zinc-900 min-w-0";
 const primary="rounded-xl bg-indigo-600 text-white font-semibold px-4 py-3";
-export default function Reminders({allowNepali,uid,visible,open,show,request,counts,noteTitle,visit}:{allowNepali:boolean,request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
+export default function Reminders({navigation,calendar,setCalendar,allowNepali,uid,visible,open,show,request,counts,noteTitle,visit}:{navigation:React.ReactNode;calendar:boolean;setCalendar:(open:boolean)=>void;allowNepali:boolean,request:{id:string,title:string}|null,counts:(value:Record<string,number>)=>void,noteTitle:(id:string)=>string,visit:(id:string)=>void,uid:string,visible:boolean,open:boolean,show:(value:boolean)=>void}){
  const hold=useLongPress();
  const [items,set]=useState<Item[]>([]), [error,warn]=useState("");
  const [now,tick]=useState(0), [busy,wait]=useState(false);
  const [contacts,setContacts]=useState<Contact[]>([]);
  const [filter,select]=useState("Agenda"),[panel,pane]=useState("");
  const [priority,choose]=useState<Item["priority"]>("Medium"),[when,schedule]=useState("");
- const [calendar,setCalendar]=useState(false);
+
  useBack(calendar,()=>setCalendar(false),18);
  useBack((open||calendar)&&!!panel,()=>pane(""),19);
  const [editing,edit]=useState<Item|null>(null),[known,verified]=useState(false);
@@ -112,7 +112,6 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
  const add=<button onClick={()=>compose(null)} className={primary+" inline-flex items-center justify-center gap-2 shadow-sm text-sm"}><Plus size={18}/>New reminder</button>;
  const focus=due[0]||next;
  return <>
- {visible&&<button aria-label="Calendar" title="Calendar" className="p-1" onClick={()=>setCalendar(true)}><CalendarDays size={21}/></button>}
  {visible&&<button aria-label="Reminders" title="Reminders" className="relative p-1" onClick={()=>show(true)}><Bell size={21}/>{due.length>0&&<span className="absolute -top-2 -right-1 bg-red-600 text-white rounded-full px-1 text-xs">{due.length}</span>}</button>}
  {now>0&&createPortal(<>
  {(open||calendar)&&<section aria-label={calendar?"Calendar":"Reminders"} className="fixed inset-0 z-[9998] overflow-auto overscroll-contain bg-slate-50 text-slate-950 dark:bg-zinc-950 dark:text-white">
@@ -179,6 +178,7 @@ export default function Reminders({allowNepali,uid,visible,open,show,request,cou
  </article></div>})}
  <p className="text-xs text-slate-500 dark:text-zinc-400 my-5">Keep NoteStuff open for web alerts.</p>
  </div>}
+ {!panel&&!calendar&&navigation}
  {panel&&<div className="fixed inset-0 z-20 bg-slate-950/50 flex items-end sm:items-center justify-center backdrop-blur-sm" onClick={e=>{if(e.target===e.currentTarget)pane("")}}>
  <section role="dialog" aria-modal="true" aria-label={panel==="friends"?"Friends":editing?"Edit reminder":"New reminder"} className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-6 max-h-[94dvh] overflow-auto">
  <div className="flex items-center justify-between mb-5"><h2 className="font-bold text-2xl">{panel==="friends"?"Friends":editing?"Edit reminder":"New reminder"}</h2><button aria-label="Close" onClick={()=>pane("")}><X/></button></div>
