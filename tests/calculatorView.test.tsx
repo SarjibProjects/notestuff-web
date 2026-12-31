@@ -4,7 +4,7 @@ import Calculator from "../components/Calculator";
 
 it("accepts keyboard and button input and closes",()=>{
   Object.assign(HTMLDialogElement.prototype,{
-    showModal(){this.open=true},close(){this.open=false}
+    showModal(this:HTMLDialogElement){this.open=true},close(this:HTMLDialogElement){this.open=false}
   });
   const close=vi.fn();
   render(<Calculator close={close}/>);
