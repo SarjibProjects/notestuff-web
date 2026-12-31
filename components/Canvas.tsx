@@ -589,23 +589,39 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     const id = crypto.randomUUID();
     const safeRows = Math.max(1, Math.min(10, rows));
     const safeCols = Math.max(1, Math.min(10, cols));
+    const width=safeCols*110;
+    const x=Math.max(14,Math.min(pos.x,size.width-width-8));
+    let y=Math.max(48,pos.y);
+    // Find room for the title, grid and quick actions before changing the canvas.
+    const bounds=stageRef.current?.getLayers()[0]?.getChildren()
+      .filter(node=>node.id()&&node.id()!=="canvas-background")
+      .map(node=>node.getClientRect()).sort((a,b)=>a.y-b.y)??[];
+    for(const rect of bounds){
+      if(rect.x+rect.width<x-16||rect.x>x+width+10)continue;
+      if(rect.y<y+safeRows*40+52&&rect.y+rect.height>y-44)y=Math.ceil(rect.y+rect.height)+48;
+    }
     const cells: TableCell[][] = Array.from({ length: safeRows }, () => Array.from({ length: safeCols }, () => ({ text: "" })));
     setObjects((prev) => [
       ...prev,
       {
         id,
         type: "table",
-        x: Math.max(0,Math.min(pos.x,size.width-safeCols*110)),
-        y: Math.max(28,pos.y), caption:"Table title",
+        x,y,caption:"Table title",
         cols: safeCols,
         rows: safeRows,
         colWidths: Array(safeCols).fill(110),
-        rowHeights: Array(safeRows).fill(36),
+        rowHeights: Array(safeRows).fill(40),
         cells,
       },
     ]);
     setTool("select");
     setSelectedId(id);
+    requestAnimationFrame(()=>{
+      const box=containerRef.current;
+      if(!box)return;
+      if(y+safeRows*40+52>box.scrollTop+box.clientHeight)box.scrollTop=Math.max(0,y-72);
+      if(x<box.scrollLeft)box.scrollLeft=Math.max(0,x-14);
+    });
   };
 
   const [uploads,setUploads]=useState<ImageFrame[]>([]);
@@ -639,7 +655,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     setSelectedId(id);
     const node = stageRef.current?.findOne("#" + id);
     if (node && transformerRef.current) {
-      transformerRef.current.nodes([node]);
+      transformerRef.current.nodes(node.hasName("note-table")?[]:[node]);
       transformerRef.current.getLayer()?.batchDraw();
     }
   };
@@ -651,7 +667,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     setSelectedId(id);
     const node = stageRef.current?.findOne("#" + id);
     if (node && transformerRef.current) {
-      transformerRef.current.nodes([node]);
+      transformerRef.current.nodes(node.hasName("note-table")?[]:[node]);
       transformerRef.current.getLayer()?.batchDraw();
     }
     setElementMenu({ x: e.evt.clientX, y: e.evt.clientY, id });
@@ -737,6 +753,8 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
       eraseAt(pos);
       return;
     }
+    // Text tools over a table should edit the cell, not add a floating label.
+    if(["text","heading","bullet"].includes(tool)&&e.target.findAncestor(".note-table"))return;
     if(tool==="bullet"){
       const id=e.target.id()||e.target.getParent()?.id();
       const obj=objects.find(o=>o.id===id);
@@ -1331,13 +1349,42 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
           if(col>=0 && editingCell.row>0 && editingValue.trim() && !newCells[editingCell.row][col].text){
             newCells[editingCell.row][col]={...newCells[editingCell.row][col],text:localDay()};
           }
-          return { ...o, cells: newCells };
+          const rowHeights=[...o.rowHeights];
+          const r=editingCell.row;
+          const measure=new Konva.Text({text:editingValue,width:o.colWidths[editingCell.col]-20,fontSize:14,fontStyle:r===0?"bold":"normal",lineHeight:1.2});
+          rowHeights[r]=Math.max(rowHeights[r],Math.ceil(measure.height())+16);
+          measure.destroy();
+          return { ...o, cells: newCells,rowHeights };
         }
         return o;
       })
     );
     setEditingCell(null);
   };
+
+  function advanceCell(vertical:boolean,reverse:boolean){
+    if(!editingCell||active?.type!=="table")return;
+    const {row,col}=editingCell;
+    const step=(reverse?-1:1)*(vertical?active.cols:1);
+    let next=row<0?0:row*active.cols+col+step;
+    const date=dateColumn(active);
+    while(next>=0&&next<active.rows*active.cols){
+      const r=Math.floor(next/active.cols),c=next%active.cols;
+      if(r===0||(!active.cells[0][c].checkbox&&c!==date)){
+        finishCellEdit();
+        setEditingCell({tableId:active.id,row:r,col:c});
+        setEditingValue(active.cells[r][c].text);
+        setEditPos({x:active.x,y:active.y,fontSize:14});
+        requestAnimationFrame(()=>{
+          textEditRef.current?.select();
+          textEditRef.current?.scrollIntoView({block:"nearest",inline:"nearest"});
+        });
+        return;
+      }
+      next+=step;
+    }
+    finishCellEdit();
+  }
 
   const deleteHighlightedRow = (tableId: string, index: number) => {
     updateTable(tableId, (t) => {
@@ -1400,7 +1447,10 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   };
 
   const activateCell = (t:Extract<CanvasObject,{type:"table"}>,r:number,c:number,x:number,y:number) => {
-    if(!canEdit || tool!=="select") return;
+    if(!canEdit || !["select","text","heading","bullet"].includes(tool))return;
+    setTool("select");
+    setSelectedId(t.id);
+    transformerRef.current?.nodes([]);
     if(r>0 && c===dateColumn(t)){
       pickDate({id:t.id,r,c,value:t.cells[r][c].text});
       return;
@@ -1415,7 +1465,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     updateTable(tableId, (t) => ({
       ...t,
       rows: t.rows + 1,
-      rowHeights: [...t.rowHeights, 36],
+      rowHeights: [...t.rowHeights, 40],
       cells: [...t.cells, Array.from({ length: t.cols }, () => ({ text: "" }))],
     }));
   };
@@ -1479,7 +1529,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
           const paperWidth=Math.max(size.width,...visible.map(o=>o.type==="table" ? o.x+o.colWidths.reduce((a,b)=>a+b,0)+8 : 0));
   const paperHeight=Math.max(size.height, ...frames.map(frame=>frame.y+frame.height+8), ...visible.map(o => "points" in o ?
             o.points.reduce((max, v, i) => i % 2 ? Math.max(max, v + 16) : max, 0)
-            : o.y + (o.type==="table" ? o.rowHeights.reduce((a,b)=>a+b,0)+52 : o.type==="text" ? o.fontSize*o.text.split("\n").length+32 : "height" in o ? o.height : "radius" in o ? o.radius : 60)));
+            : o.y + (o.type==="table" ? o.rowHeights.reduce((a,b)=>a+b,0)+(o.cells[0]?.some(c=>c.sum)?88:52) : o.type==="text" ? o.fontSize*o.text.split("\n").length+32 : "height" in o ? o.height : "radius" in o ? o.radius : 60)));
   const editCaption=(table:Extract<CanvasObject,{type:"table"}>)=>{
     if(tool==="select")startCellEdit(table.id,-1,0,table.caption||"",table.x,table.y-23);
   };
@@ -1489,11 +1539,14 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   let width=Math.min(Math.max(64,...editingValue.split("\n").map(line=>(line.length+2)*font*.7)),Math.max(48,paperWidth-editPos.x));
   let height=font*1.2*editingValue.split("\n").length+4;
   let bg="white",color="#111827",bold=false;
+  let editorX=editPos.x,editorY=editPos.y;
   if(active?.type==="table"&&editingCell){
+    editorX=active.x+(cell?active.colWidths.slice(0,editingCell.col).reduce((a,b)=>a+b,0):0);
+    editorY=active.y+(cell?active.rowHeights.slice(0,editingCell.row).reduce((a,b)=>a+b,0):-23);
     width=cell?active.colWidths[editingCell.col]:active.colWidths.reduce((a,b)=>a+b,0);
     height=cell?active.rowHeights[editingCell.row]:22;
     bold=editingCell.row<=0;
-    if(editingCell.row===0)bg="#f3f4f6";
+    if(editingCell.row===0){bg="#eef0ff";color="#373580"}
   }else if(active?.type==="sticky"){
     width=active.width-20;
     bold=stickyField.current==="title";
@@ -1804,8 +1857,9 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                 const rowYs = obj.rowHeights.map((h) => { const y = yAcc; yAcc += h; return y; });
 
                 return (
-                  <Group key={obj.id} id={obj.id} x={obj.x} y={obj.y} draggable={canEdit && tool === "select" && !resizing} onClick={() => handleSelect(obj.id)} onTap={() => handleSelect(obj.id)} onContextMenu={(e) => handleContextMenu(e, obj.id)}>
-                    <Text text={obj.caption||"Table title"} y={-23} height={22} fontSize={15} fontStyle="bold" fill="#334155" width={xAcc} wrap="none" ellipsis onClick={()=>editCaption(obj)} onTap={()=>editCaption(obj)}/>
+                  <Group key={obj.id} id={obj.id} name="note-table" dragDistance={6} x={obj.x} y={obj.y} draggable={canEdit && tool === "select" && !resizing} onClick={() => handleSelect(obj.id)} onTap={() => handleSelect(obj.id)} onContextMenu={(e) => handleContextMenu(e, obj.id)}>
+                    <Rect listening={false} width={xAcc} height={yAcc} fill="white" cornerRadius={9} shadowColor="#17244c" shadowBlur={8} shadowOpacity={0.09} shadowOffsetY={3}/>
+                    <Text text={obj.caption||"Table title"} y={-23} height={22} fontSize={15} fontStyle="bold" fill="#343655" width={xAcc} wrap="none" ellipsis onClick={()=>editCaption(obj)} onTap={()=>editCaption(obj)}/>
                     {obj.cells[0]?.some(c=>c.sum) && obj.cells[0].map((cell,ci)=>
                       <Group key={"total"+ci} x={colXs[ci]} y={yAcc} listening={false}>
                         <Rect width={obj.colWidths[ci]} height={36} fill="#eef2ff" stroke="#c7d2fe"/>
@@ -1817,6 +1871,8 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                         const isHeader = ri === 0;
                         const rowHighlighted = highlightedRow === ri && selectedId === obj.id;
                         const colHighlighted = highlightedCol === ci && selectedId === obj.id;
+                        const edit=()=>activateCell(obj,ri,ci,obj.x+colXs[ci],obj.y+rowYs[ri]);
+                        const last=ri===obj.rows-1,right=ci===obj.cols-1;
                         return (
                           <Group key={`${ri}-${ci}`}>
                             <Rect
@@ -1827,19 +1883,19 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                               y={rowYs[ri]}
                               width={obj.colWidths[ci]}
                               height={obj.rowHeights[ri]}
-                              stroke={isHeader ? "#374151" : "#d1d5db"}
-                              strokeWidth={isHeader ? 1.5 : 1}
-                              fill={rowHighlighted || colHighlighted ? "#dbeafe" : isHeader ? "#f3f4f6" : "white"}
-                              onClick={() => activateCell(obj, ri, ci, obj.x + colXs[ci], obj.y + rowYs[ri])}
+                              cornerRadius={[isHeader&&!ci?9:0,isHeader&&right?9:0,last&&right?9:0,last&&!ci?9:0]}
+                              stroke="#d9deec" strokeWidth={1}
+                              fill={rowHighlighted||colHighlighted?"#dddfff":isHeader?"#e9ebff":ri%2?"#ffffff":"#f7f9fe"}
+                              onClick={edit} onTap={edit}
                             />
                             <Text
-                              x={colXs[ci] + 6}
-                              y={rowYs[ri] + (isHeader ? 8 : 10)}
+                              x={colXs[ci] + 10}
+                              y={rowYs[ri]+3} verticalAlign="middle" lineHeight={1.2}
                               listening={false} text={ri>0 && obj.cells[0][ci].checkbox ? (cell.text==="✓"?"☑":"☐") : cell.text || (ri>0 && ci===dateColumn(obj) && row.every(v=>!v.text.trim()) ? today : "")}
                               fontSize={14}
                               fontStyle={isHeader ? "bold" : "normal"}
-                              fill="#111827"
-                              height={obj.rowHeights[ri]-10} ellipsis width={obj.colWidths[ci] - 12}
+                              fill={isHeader?"#39377f":"#273450"}
+                              height={obj.rowHeights[ri]-6} ellipsis width={obj.colWidths[ci] - 20}
                             />
                           </Group>
                         );
@@ -1851,11 +1907,12 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                         {obj.rowHeights.map((h, ri) => (
                           <Rect
                             key={`row-sel-${ri}`}
-                            x={-12}
-                            y={rowYs[ri]}
-                            width={12}
-                            height={h}
-                            fill={highlightedRow === ri ? "#3b82f6" : "#e5e7eb"}
+                            x={-11} cornerRadius={3}
+                            y={rowYs[ri]+h/2-9}
+                            width={6} hitStrokeWidth={12}
+                            height={18}
+                            fill={highlightedRow === ri ? "#635ad7" : "#bbc2da"}
+                            onTap={e=>{e.cancelBubble=true;setHighlightedRow(ri);setHighlightedCol(null)}}
                             onClick={(e) => { e.cancelBubble = true; setHighlightedRow(ri); setHighlightedCol(null); }}
                             onContextMenu={(e) => { e.evt.preventDefault(); e.cancelBubble = true; setHighlightedRow(ri); setContextMenu({ x: e.evt.clientX, y: e.evt.clientY, type: "row", index: ri }); setElementMenu(null); }}
                           />
@@ -1863,11 +1920,12 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                         {obj.colWidths.map((w, ci) => (
                           <Rect
                             key={`col-sel-${ci}`}
-                            x={colXs[ci]}
-                            y={-38}
-                            width={w}
-                            height={12}
-                            fill={highlightedCol === ci ? "#3b82f6" : "#e5e7eb"}
+                            x={colXs[ci]+w/2-11} cornerRadius={3}
+                            y={-33}
+                            width={22} hitStrokeWidth={10}
+                            height={5}
+                            fill={highlightedCol === ci ? "#635ad7" : "#bbc2da"}
+                            onTap={e=>{e.cancelBubble=true;setHighlightedCol(ci);setHighlightedRow(null)}}
                             onClick={(e) => { e.cancelBubble = true; setHighlightedCol(ci); setHighlightedRow(null); }}
                             onContextMenu={(e) => { e.evt.preventDefault(); e.cancelBubble = true; setHighlightedCol(ci); setContextMenu({ x: e.evt.clientX, y: e.evt.clientY, type: "col", index: ci }); setElementMenu(null); }}
                           />
@@ -1923,16 +1981,27 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
           </Layer>
         </Stage>}
 
+        {selectedTable&&canEdit&&tool==="select"&&!tasks&&!resizing&&<div
+          className="absolute z-10 flex gap-1 text-xs font-medium text-indigo-800"
+          style={{left:selectedTable.x+4,top:selectedTable.y+selectedTable.rowHeights.reduce((a,b)=>a+b,0)+(selectedTable.cells[0]?.some(c=>c.sum)?36:0)+11}}>
+          <button className="rounded-lg bg-indigo-50 px-3 py-2 hover:bg-indigo-100" onClick={()=>addRow(selectedTable.id)}>+ Row</button>
+          <button className="rounded-lg bg-indigo-50 px-3 py-2 hover:bg-indigo-100" onClick={()=>addCol(selectedTable.id)}>+ Column</button>
+        </div>}
         {(editingTextId || editingCell) && (
-          <div className="absolute z-20 overflow-hidden rounded-sm outline-2 outline-blue-500" style={{left:editPos.x+4,top:editPos.y+4,width,height,background:bg}}>
+          <div className="absolute z-20 overflow-hidden rounded-sm outline-2 outline-blue-500" style={{left:editorX+4,top:editorY+4,width,height,background:bg}}>
             <textarea
               data-inline-editor aria-label="Edit note content" ref={textEditRef}
               value={active?.type==="sticky"?active[stickyField.current]:editingValue}
               onChange={(e) => changeInlineValue(e.target.value)}
-              onBeforeInput={e=>{if(["insertLineBreak","insertParagraph"].includes((e.nativeEvent as InputEvent).inputType)&&changeList(e.currentTarget,true))e.preventDefault()}}
+              onBeforeInput={e=>{if(!editingCell&&["insertLineBreak","insertParagraph"].includes((e.nativeEvent as InputEvent).inputType)&&changeList(e.currentTarget,true))e.preventDefault()}}
               onBlur={() => (editingCell ? finishCellEdit() : finishTextEdit())}
               onKeyDown={(e) => {
                 if(e.nativeEvent.isComposing) return;
+                if(editingCell&&(e.key==="Tab"||(e.key==="Enter"&&!e.shiftKey))){
+                  e.preventDefault();
+                  advanceCell(e.key==="Enter",e.key==="Tab"&&e.shiftKey);
+                  return;
+                }
                 if(e.key==="Enter"&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey&&changeList(e.currentTarget,true)){e.preventDefault();return}
                 if (e.key === "Enter" && !e.shiftKey && (editingCell || e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
@@ -1950,11 +2019,11 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
                   }
                 }
               }}
-              rows={1} wrap={editingCell||active?.type==="text"?"off":"soft"}
+              rows={1} wrap={active?.type==="text"?"off":"soft"}
               className="block border-0 outline-none resize-none bg-transparent rounded-none"
               style={{width:width/scale,height:height/scale,transform:"scale("+scale+")",transformOrigin:"top left",
-                fontSize:font/scale,fontFamily:"Arial, sans-serif",fontWeight:bold?700:400,lineHeight:1.05,
-                padding:cell?(bold?"8px 6px":"10px 6px"):"0",color,caretColor:color}}
+                fontSize:font/scale,fontFamily:"Arial, sans-serif",fontWeight:bold?700:400,lineHeight:cell?1.2:1.05,
+                padding:cell?Math.max(2,Math.min(11,(height-17)/2))/scale+"px "+10/scale+"px":"0",color,caretColor:color}}
             />
 
           </div>
