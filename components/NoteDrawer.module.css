@@ -51,3 +51,15 @@
 .style h3 {width:100%}
 .style label {max-width:100%}
 .table {grid-template-columns:repeat(auto-fill,minmax(min(146px,100%),1fr))}
+.picker {
+  position:absolute;top:100%;width:min(262px,calc(100% - 8px));padding:9px;
+  background:inherit;border:1px solid #8885;border-radius:14px;box-shadow:0 8px 26px #10102930;
+  overflow:auto;overscroll-behavior:contain;
+}
+.dimensions {display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:2px 3px 7px;font-variant-numeric:tabular-nums}
+.dimensions span {opacity:.85}
+.cells {display:grid;grid-template-columns:repeat(10,1fr)}
+.cells button {aspect-ratio:1;padding:2px;touch-action:manipulation}
+.cells button::before {display:block;content:"";height:100%;border-radius:4px;background:#8087aa14;border:1px solid #888eae88}
+.cells button[data-lit=true]::before {background:#7564ff50;border-color:#8575ff}
+.cells button:hover::before,.cells button:focus-visible::before {background:#6654db}
