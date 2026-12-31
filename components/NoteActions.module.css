@@ -1,0 +1,38 @@
+.sheet {
+  --line:#e5e5ed;--muted:#606575;--hover:#f2f2fa;--danger:#b42334;
+  position:fixed;inset:var(--top,12px) auto auto var(--left,12px);margin:0;
+  width:328px;max-width:100%;max-height:calc(100dvh - 24px);padding:0;
+  background:white;color:#242535;border-radius:22px;overflow:hidden;
+  box-shadow:0 12px 52px #08081e40,0 0 0 1px #8882;
+}
+.sheet::backdrop {background:#09091b35}
+.content {display:flex;flex-direction:column;max-height:inherit}
+.content header {display:flex;align-items:center;gap:12px;padding:18px 16px;border-bottom:1px solid var(--line)}
+.content h2 {font-size:17px;font-weight:650}
+.content p {font-size:12px;color:var(--muted);line-height:1.6}
+.badge,.content header button {flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:13px}
+.content header button {background:var(--hover);border-radius:50%}
+.rows {padding:6px 10px 10px;overflow:auto;overscroll-behavior:contain}
+.rows button {display:flex;width:100%;align-items:center;gap:15px;text-align:left;font-size:15px;font-weight:500;min-height:48px;padding:10px 13px;border-radius:12px}
+.rows svg {flex:none;height:19px;width:19px;color:var(--muted)}
+.rows button:enabled:hover,.rows button:focus-visible {background:var(--hover)}
+.rows button:disabled {color:var(--muted)}
+.rows .danger {margin-top:6px;position:relative}
+.rows .danger::before {content:"";position:absolute;inset:-3px 10px auto;height:1px;background:var(--line)}
+.rows .danger,.rows .danger svg {color:var(--danger)}
+@media(prefers-color-scheme:dark){
+ .sheet {background:#202126;color:#fafafa;--hover:#313239;--muted:#bcbece;--line:#393a42;--danger:#ff9099}
+ .sheet::backdrop {background:#0007}
+}
+@media(max-width:760px){
+ .sheet {width:100%;inset:auto 0 0;max-height:86dvh;border-radius:26px 26px 0 0}
+ .sheet::backdrop {background:#06071680;backdrop-filter:blur(3px)}
+ .rows {padding:6px 12px calc(16px + env(safe-area-inset-bottom))}
+ .rows button {min-height:54px;font-size:16px}
+ .content header {padding:22px}
+ .rows svg {width:21px;height:21px}
+}
+@media(max-width:760px) and (prefers-reduced-motion:no-preference){
+ .sheet[open] {animation:rise .18s ease-out}
+ @keyframes rise {from{transform:translateY(30%);opacity:0}to{transform:none;opacity:1}}
+}

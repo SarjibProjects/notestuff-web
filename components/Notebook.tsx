@@ -1,3 +1,4 @@
+import NoteActions from "./NoteActions";
 import {removeFolder} from "../lib/removeFolder";
 import {useBack} from "../lib/useBack";
 import { useEffect, useState, useRef } from "react";
@@ -21,7 +22,12 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
   notes: Note[]; open: (n: Note) => void; create: (folder: string, active: Category|null) => void;
   tag: (id: string, name: string) => void; loading: boolean;
 }) {
-  const [menu,options]=useState<string|null>(null);
+  const [menu,options]=useState<{id:string;anchor:HTMLButtonElement}|null>(null);
+  const selected=notes.find(n=>n.id===menu?.id);
+  function addTag(n:Note){
+    const name=prompt("Add tag");
+    if(name?.trim())tag(n.id,name.trim());
+  }
   const [tree, setTree] = useState<Tree>(empty);
   const [path, go] = useState(library?.path||"");
   const [editing,editFolder]=useState<string|null>(null);
@@ -204,28 +210,31 @@ export default function Notebook({onNoteReminder,counts,onReminders,notes, open,
           <div className="flex items-center">
             <span className={styles.label} style={{color}}><Icon size={16}/>{type}</span>
             <button className="p-2" aria-label={"Favorite "+n.title} aria-pressed={star} onClick={()=>toggle(n.id)}><Star size={17} fill={star?"#ffbf44":"none"}/></button>
-            <button className="py-2 px-1" aria-label={"Options for "+n.title} aria-expanded={menu===n.id} onClick={()=>options(menu===n.id?null:n.id)}><Ellipsis size={18}/></button>
+            <button className="py-2 px-1" aria-label={"Options for "+n.title} aria-haspopup="dialog" aria-expanded={menu?.id===n.id} onClick={e=>options({id:n.id,anchor:e.currentTarget})}><Ellipsis size={18}/></button>
           </div>
           <button onClick={()=>open(n)} className={styles.open}>{n.title||"Untitled"}</button>
           <div className={styles.preview}><Preview note={n}/></div>
           <div className="flex flex-wrap gap-1 text-xs items-center mt-auto">
             <button className="flex items-center gap-1 min-w-0 flex-1 text-left py-2" aria-label={"Go to "+(location(n)||"My Notes")} onClick={()=>navigate(location(n))}><FolderOpen size={14} className="shrink-0"/><span className="truncate">{location(n).replaceAll("/"," › ")||"My Notes"}</span></button>
             {onNoteReminder&&<button className="p-2 flex gap-1" aria-label="Add reminder" onClick={()=>onNoteReminder(n)}><Bell size={15}/>{counts?.[n.id]||""}</button>}
-            <button aria-label="Add tag" className="py-2 px-1" onClick={()=>{const t=prompt("Add tag");if(t?.trim())tag(n.id,t.trim())}}><Tag size={14}/></button>
+            <button aria-label="Add tag" className="py-2 px-1" onClick={()=>addTag(n)}><Tag size={14}/></button>
           </div>
           {userTags(n).length>0&&<footer className="truncate text-xs">{userTags(n).map(t=>"#"+t).join(" ")}</footer>}
-          {menu===n.id&&<time className="text-xs">{new Date(n.updated_at).toLocaleString()}</time>}
-          {menu===n.id&&<>{onNoteReminder&&<button className="relative z-10 p-3 text-sm text-left" onClick={()=>{options(null);onNoteReminder(n)}}>Add reminder</button>}<label className="relative z-10 p-3 text-xs border-t border-slate-100 dark:border-zinc-800">Move to
-          <select disabled={busy} value={tree.locations[n.id] || ""} className="block w-full mt-1 rounded-lg p-2 bg-slate-100 dark:bg-zinc-800" onChange={e=>{
-            const locations={...tree.locations};
-            if(e.target.value) locations[n.id]=e.target.value; else delete locations[n.id];
-            options(null);void persist({...tree,locations});
-          }}><option value="">My Notes</option>{Object.entries(tree.folders).sort((a,b)=>a[1].localeCompare(b[1])).map(([id,p])=><option key={id} value={id}>{p.replaceAll("/"," › ")}</option>)}</select>
-        </label><button className="relative z-10 py-3 text-sm font-medium text-red-600 dark:text-red-300" onClick={()=>{options(null);remove?.(n)}}>Delete note</button></>}
       </article>})}
     </div>
     </>}
     {loading || busy && !error ? <p>Loading…</p> : (mode==="folders"?!children.length:!shown.length) && <p className="text-sm opacity-75">{q||active?"No matches.":mode==="folders"?"No folders yet.":"No notes here yet."}</p>}
+    {menu&&selected&&<NoteActions note={selected} anchor={menu.anchor} folders={tree.folders}
+      current={location(selected)?tree.locations[selected.id]:""} busy={busy} favorite={stars.includes(selected.id)}
+      close={()=>options(null)} toggle={()=>{options(null);toggle(selected.id)}}
+      tag={()=>{options(null);addTag(selected)}}
+      remind={onNoteReminder?()=>{options(null);onNoteReminder(selected)}:undefined}
+      remove={remove?()=>{options(null);remove(selected)}:undefined}
+      move={id=>{
+        const locations={...tree.locations};
+        if(id)locations[selected.id]=id;else delete locations[selected.id];
+        options(null);void persist({...tree,locations});
+      }}/>}
     <div className={styles.dock}>
       <button aria-pressed={mode==="notes"} onClick={()=>reset("notes")}><NotebookPen/>Notes</button>
       <button aria-pressed={mode==="favorites"} onClick={()=>reset("favorites")}><Star/>Favorites</button>
