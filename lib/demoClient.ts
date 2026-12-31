@@ -45,6 +45,14 @@ export function demoClient(){
      for(const [key,dir] of orders.reverse())rows.sort((a,b)=>a[key]===b[key]?0:a[key]<b[key]?-dir:dir);
      const count=rows.length;
      rows=rows.slice(first,end).map(r=>{
+       if(table==="notes"&&fields.includes(":canvas_data->")){
+         const summary:Row={};
+         for(const field of fields.split(",")){
+           const [alias,path=alias]=field.split(":");
+           summary[alias]=path.split(/->>?/).reduce((value,key)=>value?.[key],r);
+         }
+         return summary;
+       }
        if(table==="ns_friends")return {...r,from_user:member(r.sender),to_user:member(r.recipient)};
        if(table==="ns_mood_alerts")return {...r,member:member(r.sender)};
        if(table==="social_posts"&&fields.includes("day:content"))return {...r,...r.content,day:r.content.date,design:r.content.template};

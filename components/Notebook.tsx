@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {promptUser,confirmAction,showActions} from "@/components/AppDialog";
 import {useLongPress} from "@/lib/useLongPress";
 import NoteActions from "./NoteActions";
@@ -16,10 +17,10 @@ const parent = (path: string) => path.split("/").slice(0,-1).join("/");
 const leaf = (path: string) => path.split("/").pop();
 const inside = (item: string, path: string) => item === path || item.startsWith(path + "/");
 
-export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+export default function Notebook({searchHost,mobile,onNoteReminder,counts,notes, open, create, tag, loading,kind=null,clear,choose,remove,library}: {
+  searchHost?:HTMLElement|null;
   mobile?:Ref<{home:()=>void;add:()=>void}>;
   onNoteReminder?:(note:Note)=>void;counts?:Record<string,number>;
-  onReminders?:()=>void;
   remove?:(n:Note)=>void;library?:{path:string;query:string;az:boolean;scroll:number;mode?:"notes"|"folders"|"favorites"};
   choose?:(kind:Category)=>void;kind?:Category|null;clear?:(path?:string,mode?:"notes"|"folders"|"favorites")=>void;
   notes: Note[]; open: (n: Note) => void; create: (folder: string, active: Category|null) => void;
@@ -153,8 +154,11 @@ export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes
   const restored = useRef(false);
   const here = Object.keys(tree.folders).find(k => tree.folders[k] === path);
   useImperativeHandle(mobile,()=>({home:()=>reset("notes"),add:()=>create(here||"",active)}));
+  const newFolder=<button disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={17}/>{path?"New subfolder":"New folder"}</button>;
+  const sortButton=<button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>;
   return <section onScroll={e=>{if(library)library.scroll=e.currentTarget.scrollTop}} ref={el=>{scroller.current=el;if(el&&library&&!busy&&!loading&&!restored.current){restored.current=true;el.scrollTop=library.scroll}}} className={styles.library+" h-full overflow-auto space-y-4"}>
-    <div className="flex gap-2 items-center">
+    {searchHost&&createPortal(<label className={styles.search}><Search size={17}/><input type="search" aria-label="Search library" placeholder="Search notes, tags and folders" value={query} onChange={e=>search(e.target.value)}/></label>,searchHost)}
+    <div className="flex md:hidden gap-2 items-center">
       <label className="flex items-center gap-2 px-3 bg-white dark:bg-zinc-900 rounded-xl ring-1 ring-slate-200 dark:ring-zinc-700 focus-within:ring-indigo-400 min-w-0 flex-1 sm:basis-auto flex-1"><Search size={17} className="text-slate-400"/><input type="search" className="min-w-0 flex-1 py-3 text-sm bg-transparent outline-none" aria-label="Search notes, tags and folders" placeholder="Search notes…" value={query} onChange={e=>search(e.target.value)}/></label>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Favorites" aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={20}/></button>
       <button className="md:hidden p-2 aria-pressed:text-orange-600" aria-label="Folders" aria-pressed={mode==="folders"} onClick={()=>reset(mode==="folders"?"notes":"folders")}><Folder size={20}/></button>
@@ -164,7 +168,8 @@ export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes
       <h1 className={styles.title+" min-w-0 truncate"} title={current}>{current}</h1>
       <div className={styles.tools}>
 
-        <button className={action} onClick={()=>sort(!az)}><ArrowUpDown size={15}/>{az?"A–Z":"Recent"}</button>
+        {sortButton}
+        {searchHost&&showFolders&&<div className="hidden md:block">{newFolder}</div>}
         <button className={action} disabled={busy} onClick={()=>create(here||"",active)}><Plus size={18}/> New note</button>
       </div>
     </div>
@@ -173,18 +178,16 @@ export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes
       <button onClick={()=>navigate("")}>My Notes</button>
       {path.split("/").map((part,i,all)=><button key={i} aria-current={i===all.length-1?"page":undefined} onClick={()=>navigate(all.slice(0,i+1).join("/"))}><ChevronRight size={14}/>{part}</button>)}
     </nav>}
-    <div className={(here||kind||mode!=="notes"?"flex":"hidden md:flex")+" gap-3 items-center text-sm flex-wrap"}>
+    <div className={(here||kind||mode!=="notes"?"flex":"hidden")+" gap-3 items-center text-sm flex-wrap"}>
       {(kind||mode!=="notes")&&<button onClick={()=>reset("notes")}>My Notes</button>}
-      <button className="hidden md:flex" onClick={()=>reset("favorites")}>Favorites</button>
       {kind&&<TypeChip kind={kind}/>}
       {here&&<><button disabled={busy} className="text-indigo-700 dark:text-indigo-300" onClick={()=>{fail("");editFolder(path)}}>Rename or move</button>
       <button disabled={busy} className="text-red-700 dark:text-red-300" onClick={()=>deleteFolder(path)}>Delete folder</button></>}
-      {onReminders&&<button type="button" aria-label="Open reminders" onClick={onReminders} className="ml-auto hidden md:inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-950 dark:text-indigo-200"><Bell size={16}/>Reminders</button>}
     </div>
-    {showFolders&&<section aria-label="Folders" className="space-y-3">
+    {showFolders&&<section aria-label="Folders" className={"space-y-3 "+(!children.length&&editing===null?"md:hidden":"")}>
       <div className={styles.sectionHead}>
         <h2>{path?"Subfolders":"Folders"} <small>{children.length}</small></h2>
-        <button disabled={busy} onClick={()=>{fail("");editFolder("")}}><FolderPlus size={18}/>{path?"New subfolder":"New folder"}</button>
+        <div className="md:hidden">{newFolder}</div>
       </div>
       {editing!==null&&<form key={editing} className={styles.folderForm} onSubmit={e=>{e.preventDefault();void saveFolder(new FormData(e.currentTarget))}}>
         <label>Folder name<input name="folderName" autoFocus required maxLength={60} defaultValue={leaf(editing)} placeholder="Folder name"/></label>
@@ -211,8 +214,14 @@ export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes
     </section>}
     {error && <p role="alert" className="text-red-500">{error}</p>}
     {mode!=="folders"&&<>
-    {showFolders&&<hr className="border-zinc-300 dark:border-zinc-700"/>}
-    <div className={styles.sectionHead}><h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2></div>
+    {showFolders&&<hr className={"border-zinc-200 dark:border-zinc-800 "+(!children.length?"md:hidden":"")}/>}
+    <div className={styles.sectionHead}><h2>{q?"Search results":path?"Notes in this folder":mode==="favorites"?"Favorite notes":active?"Notes":"All notes"} <small>{shown.length}</small></h2>
+      <div className={styles.views}>
+        <button aria-pressed={mode==="favorites"} onClick={()=>reset(mode==="favorites"?"notes":"favorites")}><Star size={15}/>Favorites</button>
+        {sortButton}
+        <button title={list?"Grid view":"List view"} aria-label="Change desktop layout" onClick={()=>setList(!list)}>{list?<LayoutGrid size={17}/>:<List size={17}/>}</button>
+      </div>
+    </div>
     <div className={styles.filters}>
       <button aria-pressed={!active} onClick={()=>{if(kind)clear?.();setLocal(null)}}>All</button>
       {categories.map(k=>{const [Icon]=paint[k];return <button key={k} aria-pressed={active===k} onClick={()=>{if(mode==="notes"&&choose&&(kind||(!path&&!q)))choose(k);else setLocal(k)}}><Icon size={16}/>{k}</button>})}
@@ -233,7 +242,7 @@ export default function Notebook({mobile,onNoteReminder,counts,onReminders,notes
           </div>
           <button onClick={()=>open(n)} className={styles.open}>{n.title||"Untitled"}</button>
           <div className={styles.preview}><Preview note={n}/></div>
-          <div className="flex flex-wrap gap-1 text-xs items-center mt-auto">
+          <div className={styles.meta+" flex flex-wrap gap-1 text-xs items-center mt-auto"}>
             <button className="flex items-center gap-1 min-w-0 flex-1 text-left py-2" aria-label={"Go to "+(location(n)||"My Notes")} onClick={()=>navigate(location(n))}><FolderOpen size={14} className="shrink-0"/><span className="truncate">{location(n).replaceAll("/"," › ")||"My Notes"}</span></button>
             {onNoteReminder&&<button className="p-2 flex gap-1" aria-label="Add reminder" onClick={()=>onNoteReminder(n)}><Bell size={15}/>{counts?.[n.id]||""}</button>}
             <button aria-label="Add tag" className="py-2 px-1" onClick={()=>addTag(n)}><Tag size={14}/></button>
@@ -266,7 +275,7 @@ function Preview({note:n}:{note:Note&{row0?:Row;row1?:Row;row2?:Row;row3?:Row;ex
   if(kind==="Checklist"){
     const tasks=rows.slice(1).filter(r=>r[1]?.text?.trim());
     const done=tasks.filter(r=>r[0]?.text==="✓").length;
-    return tasks.length?<>{tasks.map((r,i)=><div key={i} className="truncate leading-6">{r[0]?.text==="✓"?<s>☑ {r[1].text}</s>:"☐ "+r[1].text}</div>)}<progress aria-label="Visible tasks complete" max={tasks.length} value={done}/><small className="block">{done}/{tasks.length} shown complete</small></>:<p>☐ {n.caption||"Checklist"}</p>
+    return tasks.length?<>{tasks.map((r,i)=><div key={i} className={styles.task} data-done={r[0]?.text==="✓"}><span aria-hidden>{r[0]?.text==="✓"?"✓":""}</span><span className="truncate">{r[1].text}</span></div>)}<progress aria-label="Visible tasks complete" max={tasks.length} value={done}/><small className="block">{done}/{tasks.length} complete in preview</small></>:<p>☐ {n.caption||"Checklist"}</p>
   }
   if(rows.length)return <table><tbody>{rows.map((row,i)=><tr key={i}>{row.slice(0,3).map((cell,j)=><td key={j}>{cell?.text||" "}</td>)}</tr>)}</tbody></table>;
   const lines=[n.stroke0,n.stroke1,n.stroke2].filter((a):a is number[]=>Array.isArray(a)&&a.length>=4&&a.every(Number.isFinite)).map(a=>a.slice(0,4000));
