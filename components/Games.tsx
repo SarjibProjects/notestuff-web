@@ -10,6 +10,7 @@ import {
   Club,
   Gamepad2,
 } from "lucide-react";
+import Rally from "./Rally";
 import { supabase, isDemo } from "@/lib/supabase";
 import { useBack } from "@/lib/useBack";
 import { confirmAction } from "./AppDialog";
@@ -49,8 +50,8 @@ export default function Games({ close }: { close: () => void }) {
     [offline, disconnect] = useState(false);
   const sequence = useRef(0);
   const [solo, setSolo] = useState<Solo | null>(null);
-  const local = id === "solo";
-  const room = local ? solo : rooms.find((g) => g.id === id);
+  const local = id === "solo" || game === "Ridge Run";
+  const room = id === "solo" ? solo : rooms.find((g) => g.id === id);
   const back = () => {
     warn("");
     if (id) join("");
@@ -79,7 +80,7 @@ export default function Games({ close }: { close: () => void }) {
       id ? 2400 : 8000,
     );
     return () => clearInterval(timer);
-  }, [refresh, id]);
+  }, [refresh, id, local]);
   async function send(action: string, g?: Room, arg = "") {
     if (busy) return;
     setBusy(true);
@@ -110,13 +111,13 @@ export default function Games({ close }: { close: () => void }) {
     }
   }
   useEffect(() => {
-    if (!local || !solo || solo.status !== "playing" || solo.turn !== 1) return;
+    if (id !== "solo" || !solo || solo.status !== "playing" || solo.turn !== 1) return;
     const timer = setTimeout(
       () => setSolo(playSolo(solo, computerChoice(solo))),
       550,
     );
     return () => clearTimeout(timer);
-  }, [local, solo]);
+  }, [id, solo]);
   function start(kind: string) {
     warn("");
     setSolo(startSolo(kind));
@@ -174,7 +175,9 @@ export default function Games({ close }: { close: () => void }) {
             {error}
           </p>
         )}
-        {id && !room ? (
+        {game === "Ridge Run" ? (
+          <Rally />
+        ) : id && !room ? (
           <p>This invitation or game is no longer available.</p>
         ) : room && props ? (
           <div className="space-y-4">
@@ -253,6 +256,18 @@ export default function Games({ close }: { close: () => void }) {
             )}
             {!game ? (
               <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => pick("Ridge Run")}
+                  className="col-span-2 text-left rounded-2xl bg-gradient-to-br from-teal-800 to-slate-900 text-white p-4"
+                >
+                  <span className="text-xs font-bold tracking-widest text-teal-200">
+                    SOLO RACING
+                  </span>
+                  <strong className="block text-xl mt-1">Ridge Run →</strong>
+                  <span className="text-sm">
+                    Bike or car · Four mountain and jungle tracks
+                  </span>
+                </button>
                 {games.map((name, i) => {
                   const Icon = icons[i];
                   return (
