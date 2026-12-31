@@ -1,3 +1,4 @@
+import {notifyUser} from "@/components/AppDialog";
 import {useState,useRef,useEffect} from "react";
 import {supabase} from "@/lib/supabase";
 import type {Summary} from "@/lib/noteKinds";
@@ -28,7 +29,7 @@ export function useLibrary(userId:string|null,journalOnly:boolean){
         if(result.error){fields="id,title,updated_at";result=await page()}
       }
       if(key!==generation.current)return;
-      if(result.error||!result.data){alert("Cannot load My Notes. "+result.error?.message);setNotesLoading(false);return}
+      if(result.error||!result.data){notifyUser("Cannot load My Notes. "+result.error?.message);setNotesLoading(false);return}
       rows.push(...(result.data as unknown as Summary[]));
       if(result.data.length<500)break;
     }
@@ -40,7 +41,7 @@ export function useLibrary(userId:string|null,journalOnly:boolean){
     if (!note || !tag.trim()) return;
     const tags = Array.from(new Set([...(note.tags || []), tag.trim()]));
     const {error}=await supabase.from("notes").update({ tags }).eq("id", noteId);
-    if(error) alert(error.message);
+    if(error) notifyUser(error.message);
     loadNotesList();
   };
 

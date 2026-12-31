@@ -1,0 +1,28 @@
+.box {
+  --bg:white;--text:#222334;--muted:#56596d;--surface:#f0f1f6;
+  position:fixed;inset:0;margin:auto;width:min(390px,92vw);max-height:88dvh;
+  border:none;padding:0;border-radius:24px;background:var(--bg);color:var(--text);
+  box-shadow:0 24px 65px #06092340;overscroll-behavior:contain;
+}
+.box::backdrop {background:#06071788;backdrop-filter:blur(4px)}
+.box form {padding:24px}
+.symbol {display:grid;place-items:center;width:44px;height:44px;border-radius:15px;background:#eceaff;color:#5145bc}
+.symbol[data-danger=true] {background:#ffeaed;color:#b7213c}
+.box h2 {font-size:20px;font-weight:650;margin:16px 0 6px}
+.box p {color:var(--muted);font-size:15px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
+.box input {width:100%;background:var(--surface);border:1px solid #8885;font-size:16px;padding:12px;border-radius:12px;margin-top:8px}
+.box footer {display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.box button {flex:1 1 auto;min-height:46px;padding:8px 14px;border-radius:13px;background:var(--surface);font-size:14px;font-weight:600}
+.box button[type=submit] {background:#5145ca;color:white}
+.box button[data-danger=true] {background:#be2445}
+@media(min-width:761px){dialog.actions {inset:0;margin:auto}}
+@media(prefers-color-scheme:dark){
+ .box {--bg:#212229;--text:#fafafa;--muted:#c7c8d4;--surface:#32343e}
+ .symbol {background:#383464;color:#d7d1ff}
+ .symbol[data-danger=true] {background:#502632;color:#ffb8c8}
+}
+@media(prefers-reduced-motion:no-preference){
+ .box[open]{animation:appear .14s ease-out}
+ @keyframes appear {from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+}
+.box button.discard {flex-basis:100%;color:var(--muted);background:transparent;text-decoration:underline}

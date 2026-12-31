@@ -1,4 +1,5 @@
 "use client";
+import {confirmAction} from "@/components/AppDialog";
 import {useState,useRef,useEffect} from "react";
 
 import {paint} from "./NoteTree";
@@ -31,7 +32,7 @@ export default function TemplatePicker({close,create}:{close:()=>void;create:(ti
         {personal.map(t=><div key={t.name} className="flex gap-2 items-center mt-2">
           <button type="button" className={field+" flex-1 text-left truncate"} onClick={()=>create(title.trim()||t.name,[{id:crypto.randomUUID(),x:0,y:0,type:t.kind,source:t.source,notes:t.notes,tools:t.tools}])}>{t.name} ↗</button>
           <button type="button" onClick={async()=>{
-            if(!confirm("Delete this template? Existing notes will stay."))return;
+            if(!await confirmAction("Delete this template? Existing notes will stay.","Delete template"))return;
             const {error}=await supabase.from("diagram_templates").delete().eq("name",t.name);
             if(error)warn("Could not delete template.");else list(prev=>prev.filter(p=>p.name!==t.name));
           }}>Delete</button>

@@ -1,3 +1,4 @@
+import {notifyUser} from "@/components/AppDialog";
 import {useState,useRef,useEffect} from "react";
 import {supabase} from "@/lib/supabase";
 import {localDay,initialFilter,matches} from "@/lib/postSearch";
@@ -119,11 +120,11 @@ export function useSocialFeed(userId:string|null,visible:boolean,dayQueue:{curre
     const already = likedPosts.has(postId);
     if (already) {
       const {error}=await supabase.from("social_likes").delete().in("post_id", related(postId)).eq("user_id", userId);
-      if(error) return alert(error.message);
+      if(error) return notifyUser(error.message);
       setLikedPosts((s) => { const n = new Set(s); n.delete(postId); return n; });
     } else {
       const {error}=await supabase.from("social_likes").insert({ post_id: postId, user_id: userId });
-      if(error) return alert(error.message);
+      if(error) return notifyUser(error.message);
       setLikedPosts((s) => new Set(s).add(postId));
     }
     loadSocialFeed();

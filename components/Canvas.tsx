@@ -1,4 +1,5 @@
 "use client";
+import {askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
 import drawer from "./NoteDrawer.module.css";
 import {PanelLeftOpen,PanelLeftClose} from "lucide-react";
 import type {PaperSelection} from "./PaperField";
@@ -594,7 +595,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
       const src=await uploadMedia(file,userId||"",currentNoteId,"canvas");
       setObjects((prev) => [...prev, { ...frame, type: "image", src }]);
     } catch {
-      alert("The image could not be added. Please try again.");
+      notifyUser("The image could not be added. Please try again.");
     } finally {
       setUploads(prev=>prev.filter(item=>item.id!==id));
     }
@@ -687,7 +688,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     for(const node of stage.getLayers()[0].getChildren())if(node instanceof Konva.Line)ink.add(node.clone());
     if(!ink.getChildren().length){paintPaper();return}
     const width=Math.ceil(stage.width()),height=Math.ceil(stage.height());
-    if(width*height>8000000){ink.destroy();window.alert("This drawing is too large for enclosed fill.");return}
+    if(width*height>8000000){ink.destroy();notifyUser("This drawing is too large for enclosed fill.");return}
     const mask=ink.toCanvas({x:0,y:0,width,height,pixelRatio:1});
     ink.destroy();
     const data=mask.getContext("2d")!.getImageData(0,0,width,height).data;
@@ -869,7 +870,6 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     transformerRef.current?.nodes([]);
   };
 
-  const [decision, ask] = useState<null | ((answer: "save" | "discard" | "stay") => void)>(null);
   const draftKey = "notestuff:draft:new:" + userId;
   const initialObjects = useRef(objects);
   const restored = useRef(!!seed);
@@ -971,7 +971,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
   );
 
   const performSave = async (asNew: boolean,startChat=false) => {
-    if (uploads.length) { alert("Please wait for the image upload to finish."); return; }
+    if (uploads.length) { notifyUser("Please wait for the image upload to finish."); return; }
     if (!userId) return;
 
     const clean = serializeCanvas(objectsRef.current.length ? objectsRef.current : objects);
@@ -986,7 +986,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     if (!asNew && currentNoteId) {
       if (!canEdit || !sync.current) return;
       try { await sync.current.save(payload.title); }
-      catch (err) { alert(String(err)); return; }
+      catch (err) { notifyUser(String(err)); return; }
     } else {
       let res = await supabase.from("notes").insert({...payload,tags:[templateTag||savedKind||autoTag(clean)]}).select("id").single();
       if(res.error?.code==="PGRST204" && res.error.message.includes("tags")){
@@ -996,7 +996,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
       if (res.data) savedId = res.data.id;
     }
     if (error) {
-      alert("Could not save: " + error.message);
+      notifyUser("Could not save: " + error.message);
     } else {
       if (!currentNoteId) localStorage.removeItem(draftKey);
       if (savedId) window.dispatchEvent(new CustomEvent("note-saved", { detail: { id: savedId, title: payload.title, openChat:startChat } }));
@@ -1031,7 +1031,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
   },[showInvite,currentNoteId,authorized,access,userId,revision]);
   const revokeMember=async(id:string)=>{
     if(changing||sending||!currentNoteId||access!=="owner"||!authorized)return;
-    if(!confirm("Remove this person and expire all outstanding links and invitations for this note? Other members keep access. The canvas will reload."))return;
+    if(!await confirmAction("Remove this person and expire all outstanding links and invitations for this note? Other members keep access. The canvas will reload.","Remove access"))return;
     setChanging(id);
     try{
       if(!sync.current)throw Error();
@@ -1097,13 +1097,13 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     }
   };
   const disableLinks=async()=>{
-    if(!currentNoteId||!confirm("Cancel all pending invitations and links for this note? Existing members keep their access."))return;
+    if(!currentNoteId||!await confirmAction("Cancel all pending invitations and links for this note? Existing members keep their access.","Disable links"))return;
     if(!isDemo){
       const {error}=await supabase.rpc("ns_disable_links",{nid:currentNoteId});
       if(error){setInviteStatus("Could not disable links.");return}
     }
     setLinkGrant(null);setShowInvite(false);
-    alert("Outstanding links disabled. Reopen Invite to create a fresh link.");
+    notifyUser("Outstanding links disabled. Reopen Invite to create a fresh link.");
   };
   const handleInvite=async()=>{
     const email=inviteEmail.trim();
@@ -1137,7 +1137,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     if (!currentNoteId || !userId) return;
     let imageUrl:string;
     try{imageUrl=await uploadMedia(file,userId,currentNoteId,"chat")}
-    catch{alert("The image could not be uploaded. Please try again.");return}
+    catch{notifyUser("The image could not be uploaded. Please try again.");return}
     await post({
       note_id: currentNoteId,
       user_id: userId,
@@ -1198,17 +1198,16 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
   useEffect(() => {
     if (!leave) return;
     leave.current = async () => {
-      if (uploads.length) { alert("Please wait for the image upload to finish."); return false; }
+      if (uploads.length) { notifyUser("Please wait for the image upload to finish."); return false; }
       if (currentNoteId) {
         if (canEdit && (saveStatus === "saving" || saveStatus === "error")) {
           try { await sync.current!.save(title || "Untitled Note"); }
-          catch { alert("Save failed. Your note is still open."); return false; }
+          catch { notifyUser("Save failed. Your note is still open."); return false; }
         }
         return true;
       }
       if (!dirty) return true;
-      const answer = await new Promise<"save" | "discard" | "stay">(resolve => ask(() => resolve));
-      ask(null);
+      const answer = await askDraft(title||"");
       if (answer === "save") {
         return (await performSave(true)) === true;
       }
@@ -1414,8 +1413,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
     });
   };
 
-  useBack(!!decision||showInvite||!!elementMenu||!!contextMenu||!!editingCell||!!editingTextId||showShapes||tool!=="select"||!!selectedId,()=>{
-    if(decision){decision("stay");return}
+  useBack(showInvite||!!elementMenu||!!contextMenu||!!editingCell||!!editingTextId||showShapes||tool!=="select"||!!selectedId,()=>{
     if(showInvite){setShowInvite(false);return}
 
     if(elementMenu||contextMenu){setElementMenu(null);setContextMenu(null);return}
@@ -1477,17 +1475,6 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
         updateTable(id,t=>dateColumn(t)!==c?t:({...t,cells:t.cells.map((row,i)=>i!==r?row:row.map((cell,j)=>j===c?{...cell,text:day}:cell))}));
         pickDate(null);
       }}/>}
-      {decision && <div className="fixed inset-0 z-[100] bg-black/45 grid place-items-center p-4" onKeyDown={e=>{if(e.key==="Escape") decision("stay");}}>
-        <section role="dialog" aria-modal="true" aria-label="Save new note" className="bg-white dark:bg-zinc-900 rounded-2xl p-5 w-full max-w-sm shadow-xl">
-          <h2 className="font-semibold text-lg">Save this note?</h2>
-          <p className="text-sm my-3 break-words">{title || "Untitled Note"} is a draft on this device. Discarding removes the draft.</p>
-          <div className="flex flex-wrap gap-2 justify-end items-center text-sm">
-            <button className="p-2 text-red-600" onClick={()=>decision("discard")}>Discard</button>
-            <button className="p-2" onClick={()=>decision("stay")}>Keep editing</button>
-            <button autoFocus className="px-4 py-2 rounded-lg bg-indigo-600 text-white" onClick={()=>decision("save")}>Save</button>
-          </div>
-        </section>
-      </div>}
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
 
@@ -1661,7 +1648,7 @@ export default function Canvas({ openCalculator, openChat, seed, savedKind, user
           {!studio&&!paper&&<><button title="Snapshot" onClick={takeSnapshot} className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300">
             <Camera size={18} /><span className="text-xs">Snapshot</span>
           </button>
-          <button disabled={!canEdit} title="Clear" onClick={()=>{if(tasks){if(confirm("Remove all checklist items?"))updateTable(tasks.id,t=>withTasks(t,[]))}else if(confirm("Clear the note canvas?"))clearCanvas()}} className="p-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300">
+          <button disabled={!canEdit} title="Clear" onClick={async()=>{if(tasks){if(await confirmAction("Remove all checklist items?","Clear checklist"))updateTable(tasks.id,t=>withTasks(t,[]))}else if(await confirmAction("Clear the note canvas?","Clear canvas"))clearCanvas()}} className="p-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300">
             <Trash2 size={18} /><span className="text-xs">Clear</span>
           </button></>}
         </div>

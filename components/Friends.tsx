@@ -1,4 +1,5 @@
 "use client";
+import {confirmAction} from "@/components/AppDialog";
 import {useEffect,useState} from "react";
 import {Avatar} from "./Profile";
 import {Users,Search,ChevronDown} from "lucide-react";
@@ -76,7 +77,7 @@ export default function Friends({me,changed}:{me:string;changed?:()=>void}){
  },[me,open,term]);
  async function act(person:Person,edge?:Link,remove=false){
    if(busy)return;
-   if(remove&&edge?.accepted&&!confirm("Remove @"+person.username+" from friends?"))return;
+   if(remove&&edge?.accepted&&!await confirmAction("Remove @"+person.username+" from friends?","Remove friend"))return;
    working(true);report("");notify("");
    try{
      const table=supabase.from("ns_friends");

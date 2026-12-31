@@ -1,4 +1,5 @@
 "use client";
+import {confirmAction} from "@/components/AppDialog";
 import {useEffect,useRef,useState} from "react";
 import {supabase,isDemo} from "@/lib/supabase";
 import {createPortal} from "react-dom";
@@ -205,13 +206,14 @@ export default function Discussion({note,open,messages}:{note:string;open:boolea
      void poll();
    }catch(e){end(c,e instanceof Error?e.message:"Unable to start audio")}
  }
- function transcribe(){
+ async function transcribe(){
    const c=current.current;if(!c)return;
    if(c.recognizer){stopSpeech(c);return}
    const Speech=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
    if(!Speech){tell("Speech recognition is unavailable in this browser.");return}
    if(c.channel?.readyState!=="open"){tell("Waiting for the transcript channel. Try again shortly.");return}
-   if(!confirm("Transcribe your microphone and share your words with the other caller? Your browser may process speech online. Use headphones to avoid picking up other voices."))return;
+   if(!await confirmAction("Transcribe your microphone and share your words with the other caller? Your browser may process speech online. Use headphones to avoid picking up other voices.","Start transcription",false))return;
+   if(current.current!==c||c.channel?.readyState!=="open")return;
    const r=new Speech();c.recognizer=r;r.continuous=true;r.lang=navigator.language;
    r.onresult=(e:any)=>{
      if(current.current!==c||c.recognizer!==r||!c.stream?.getAudioTracks()[0]?.enabled)return;

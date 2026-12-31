@@ -1,4 +1,5 @@
 "use client";
+import {confirmAction} from "@/components/AppDialog";
 import {useId,useState,useRef,useEffect,type ReactNode} from "react";
 import MoodSticker from "./MoodSticker";
 import {useBack} from "../lib/useBack";
@@ -256,8 +257,8 @@ export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteH
  const linked=d.noteIds||[];
  const entries=d.updates||[];
  const closeExtra=()=>{open("");compose("");edit(null);search("")};
- const startExtra=(name:string,index:number|null=null)=>{
-  if(panel==="add"&&addition.trim()&&!confirm("Discard your unsaved update?"))return;
+ const startExtra=async(name:string,index:number|null=null)=>{
+  if(panel==="add"&&addition.trim()&&!await confirmAction("Discard your unsaved update?","Discard update"))return;
   edit(index);compose(index===null?"":entries[index].text);search("");open(name);
  };
  const [more,showMore]=useState(false);
@@ -305,7 +306,7 @@ export function Studio({value,update,date,shared,saveDay,notes=[],openNote,noteH
    {entries.map((entry,i)=><div className="flex py-2 items-center gap-2" key={i}>
     <span className="flex-1 truncate">{entry.time} · {entry.text}</span>
     <button onClick={()=>startExtra("add",i)}>Edit</button>
-    <button className="text-red-500" onClick={()=>{if(confirm("Remove this update?")){change({...d,updates:entries.filter((_,j)=>j!==i)});closeExtra()}}}>Remove</button>
+    <button className="text-red-500" onClick={async()=>{if(await confirmAction("Remove this update?","Remove update")){change({...d,updates:entries.filter((_,j)=>j!==i)});closeExtra()}}}>Remove</button>
    </div>)}
   </details>}
   {panel==="notes"&&<div className="space-y-2 rounded-xl border border-zinc-200 dark:border-zinc-700 p-3">

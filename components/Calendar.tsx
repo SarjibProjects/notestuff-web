@@ -1,3 +1,4 @@
+import {useLongPress} from "../lib/useLongPress";
 import {useState} from "react";
 import {ChevronLeft,ChevronRight,Plus} from "lucide-react";
 import {bs,monthDays,shift} from "@/lib/calendar";
@@ -6,10 +7,11 @@ type Entry={id:string,title:string,due_at:string,done:boolean,shared_by:string|n
 const month=(d:Date)=>d.toLocaleDateString("en-US",{month:"short",year:"numeric"});
 const control="rounded-xl px-3 min-h-11 font-semibold text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800";
 
-export default function Calendar<T extends Entry>({items,now,add,edit,allowNepali=false}:{
-  allowNepali?:boolean;
+export default function Calendar<T extends Entry>({items,now,add,edit,actions,allowNepali=false}:{
+  allowNepali?:boolean;actions?:(item:T)=>void;
   items:T[],now:number,add:(day:Date)=>void,edit:(item:T)=>void
 }){
+  const hold=useLongPress();
   const [day,pick]=useState(()=>new Date(now));
   const [dual,toggle]=useState(()=>allowNepali && localStorage.getItem("calendar.mode")==="bs");
   const today=new Date(now);
@@ -64,7 +66,7 @@ export default function Calendar<T extends Entry>({items,now,add,edit,allowNepal
         {nepali&&<p className="text-indigo-700 dark:text-indigo-300">{bs(day)?.format("D MMMM YYYY","np")}</p>}
         <button className="my-4 flex items-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold text-sm px-4 py-3" onClick={()=>add(day)}><Plus size={16}/>Add reminder</button>
         {!selected.length&&<p className="text-sm text-zinc-600 dark:text-zinc-400">No reminders for this day.</p>}
-        {selected.map(item=><button key={item.id} disabled={!!item.shared_by} onClick={()=>edit(item)} className="block w-full text-left border-t border-zinc-300 dark:border-zinc-700 py-3 break-words">
+        {selected.map(item=><button key={item.id} {...hold(()=>actions?.(item))} onClick={()=>item.shared_by?actions?.(item):edit(item)} className="block w-full text-left border-t border-zinc-300 dark:border-zinc-700 py-3 break-words">
           <small>{new Date(item.due_at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</small>
           <div className={item.done?"line-through":""}>{item.title}</div></button>)}
       </aside>

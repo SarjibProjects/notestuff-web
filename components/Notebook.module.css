@@ -80,7 +80,7 @@
 .folder strong {font-size:15px;font-weight:600}
 .folder small {display:block;opacity:.72;font-size:12px}
 .folder button:last-child {padding:14px;opacity:.7}
-.folder button:last-child:hover {color:#cc3441;opacity:1}
+.folder button:last-child:hover {color:inherit;opacity:1}
 .folder:focus-within,.folder:hover {border-color:#d89b43}
 .folderForm {display:grid;gap:12px;padding:16px;border:1px solid #8885;border-radius:16px;font-size:14px}
 .folderForm label {min-width:0}

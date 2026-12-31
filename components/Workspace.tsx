@@ -1,4 +1,5 @@
 "use client";
+import {notifyUser,promptUser,confirmAction} from "@/components/AppDialog";
 import dynamic from "next/dynamic";
 import {useLibrary} from "@/lib/notes/useLibrary";
 import {useSocialFeed} from "@/lib/myday/useSocialFeed";
@@ -131,7 +132,9 @@ export default function Workspace({product}:{product:Product}) {
     <Avatar name={displayName} src={userId?avatars[userId]:null}/>
     <span className="min-w-0"><span className="block truncate font-medium text-sm">{displayName}</span><span className="text-xs text-indigo-600 dark:text-indigo-300">My profile</span></span>
   </button>;
-  const [showShareConfirm, setShowShareConfirm] = useState(false);
+  async function confirmShare(){
+    if(await confirmAction("Your current post and future saved edits, including restored versions, will be visible to your accepted friends on Social, including your photos, signature and any location you added. Friends receive a notification when you share or change your mood. Attached notes and previous versions stay private. Continue?","Share & sync",false,"Share to Social?"))void publish(true);
+  }
   const [postcardTemplate, setPostcardTemplate] = useState<string>("cool");
   const [dayImage, setDayImage] = useState<string | null>(null);
 
@@ -209,7 +212,7 @@ export default function Workspace({product}:{product:Product}) {
             const tree=data.user?.user_metadata?.noteLibrary;
             if (!tree?.folders?.[targetFolder]) return;
             const {error}=await supabase.auth.updateUser({data:{noteLibrary:{...tree,locations:{...tree.locations,[detail.id]:targetFolder}}}});
-            if(error) alert("Saved in My Notes. "+error.message);
+            if(error) notifyUser("Saved in My Notes. "+error.message);
           });
           setTargetFolder("");
         }
@@ -411,13 +414,13 @@ export default function Workspace({product}:{product:Product}) {
     setSaveTitle(next);
     if (!currentNoteId || !userId) return;
     const { error } = await supabase.from("notes").update({ title: next }).eq("id", currentNoteId);
-    if (error) alert("Rename failed. " + error.message);
+    if (error) notifyUser("Rename failed. " + error.message);
   };
 
   const handleNewNote = async (title:string, items:Seed, folder=creatingFolder || "") => {
     try {
       if (localStorage.getItem("notestuff:draft:new:"+userId)) {
-        if (!confirm("An unsaved draft is on this device. Replace it with a new note? Cancel to keep the draft.")) return;
+        if (!await confirmAction("An unsaved draft is on this device. Replace it with a new note? Cancel to keep the draft.","Replace draft")) return;
         localStorage.removeItem("notestuff:draft:new:"+userId);
       }
     } catch { /* The editor also works without device storage. */ }
@@ -443,7 +446,7 @@ export default function Workspace({product}:{product:Product}) {
     if (leave.current && !(await leave.current())) return;
     showSettings(false);
     const {error}=await supabase.auth.signOut({scope:"local"});
-    if(error){alert("Could not sign out. Check your connection and try again.");return}
+    if(error){notifyUser("Could not sign out. Check your connection and try again.");return}
     setResolved(false);
     setSaveTitle("Untitled Note");
     setVersions([]);preview(null);jumpDate.current="";notify(0);filterFeed(initialFilter());filterPast(initialFilter());limitFeed(50);
@@ -515,7 +518,7 @@ export default function Workspace({product}:{product:Product}) {
   },[isLoggedIn,resolved,space,view,currentNoteId,categoryFilter,dayDate,dayReady,saveTitle,targetFolder,openComments]);
   useBack(!!previewVersion,()=>preview(null),14);
   useBack(!!viewingHistory,()=>setViewingHistory(null),13);
-  useBack(showShareConfirm,()=>setShowShareConfirm(false),15);
+
   useBack(settings,()=>showSettings(false),15);
   const [inboxOpen,showInbox]=useState(false);
   useBack(inboxOpen,()=>showInbox(false),16);
@@ -563,9 +566,9 @@ export default function Workspace({product}:{product:Product}) {
   };
   useBrowserBack(isLoggedIn&&resolved,()=>void back());
   const deleteNote=async(n:Summary)=>{
-    if(!userId||!confirm('Permanently delete “'+(n.title||"Untitled")+'”? This cannot be undone.'))return;
+    if(!userId||!await confirmAction('Permanently delete “'+(n.title||"Untitled")+'”? This cannot be undone.',"Delete note"))return;
     const {error,data}=await supabase.from("notes").delete().eq("user_id",userId).eq("id",n.id).select("id").single();
-    if(error||!data){alert(error?.message||"Note was not deleted.");return}
+    if(error||!data){notifyUser(error?.message||"Note was not deleted.");return}
     trail.current=trail.current.filter(r=>!(r.space==="notes"&&r.view==="canvas"&&r.currentNoteId===n.id))
       .map(r=>r.currentNoteId===n.id?{...r,currentNoteId:null,view:"notes" as const}:r);
     if(currentNoteId===n.id){
@@ -577,7 +580,7 @@ export default function Workspace({product}:{product:Product}) {
   };
   const [clearing,setClearing]=useState(false);
   const clearDay=async(date=dayDate,id?:string)=>{
-    if(!userId||clearing||publishing||!confirm("Delete "+date+"? This hides the day, its history, Social post, comments and reactions. A copy stays in storage."))return;
+    if(!userId||clearing||publishing||!await confirmAction("Delete "+date+"? This hides the day, its history, Social post, comments and reactions. A copy stays in storage.","Delete day"))return;
     setClearing(true);
     try{
       await dayQueue.current;
@@ -595,7 +598,7 @@ export default function Workspace({product}:{product:Product}) {
       if(date===dayDate){preview(null);notify(0);await loadMyDay(date)}
       void loadMyDayHistory();void loadSocialFeed();
       dayMessage("Day deleted");
-    }catch(e){alert("Could not delete day · "+String(e))}
+    }catch(e){notifyUser("Could not delete day · "+String(e))}
     finally{setClearing(false)}
   };
 
@@ -653,13 +656,13 @@ export default function Workspace({product}:{product:Product}) {
             {title:"Personalize a postcard",hint:"Move a sticker, change the music or restore a past day.",act:()=>{setSpace("myday");void loadMyDay()}},
             {title:"Catch up with friends",hint:"Reply to Theo, check moods or find @alexruns.",act:()=>setSpace("social")},
             {title:"Explore the note library",hint:"Try a checklist, a weekly plan or the trip budget.",act:()=>{chooseCategory(null);setSpace("notes");setView("notes");void loadNotesList()}},
-            {title:"Open the project canvas",hint:"Edit the diagram. Open Chat to try a call and summarize it.",act:()=>{const n=notes.find(n=>n.id==="trail-map");if(n)openLibraryNote(n);else alert("Reset the demo to restore this note.")}},
+            {title:"Open the project canvas",hint:"Edit the diagram. Open Chat to try a call and summarize it.",act:()=>{const n=notes.find(n=>n.id==="trail-map");if(n)openLibraryNote(n);else notifyUser("Reset the demo to restore this note.")}},
             {title:"Edit Maya’s profile",hint:"Try a new bio, avatar or email verification.",act:()=>showSettings(true)}
           ].filter((_,i)=>i===4||(i<2?!notesOnly:!journalOnly)).map((v,i)=><button key={v.title} className="w-full flex text-left gap-3 py-3 border-t border-zinc-200 dark:border-zinc-700" onClick={()=>{setTour(false);if(v.title==="Edit Maya’s profile")v.act();else void go(v.act)}}>
             <span className="rounded-full bg-indigo-100 text-indigo-800 size-7 grid place-items-center shrink-0 text-xs font-bold">{i+1}</span><span><strong className="block text-sm">{v.title}</strong><span className="text-xs text-zinc-500 dark:text-zinc-400">{v.hint}</span></span>
           </button>)}
           <div className="flex items-center justify-between mt-3"><button className="text-sm text-indigo-500" onClick={()=>resetDemo()}>Reset demo</button>
-          <button className="text-sm font-semibold rounded-xl px-4 py-2 bg-indigo-600 text-white" onClick={async()=>{try{await navigator.clipboard.writeText(demoUrl());alert("Demo link copied")}catch{prompt("Copy demo link",demoUrl())}}}>Copy demo link</button></div>
+          <button className="text-sm font-semibold rounded-xl px-4 py-2 bg-indigo-600 text-white" onClick={async()=>{try{await navigator.clipboard.writeText(demoUrl());notifyUser("Demo link copied")}catch{await promptUser("Copy demo link",demoUrl())}}}>Copy demo link</button></div>
         </section>
       </div>}
       {/* Desktop Sidebar */}
@@ -739,7 +742,7 @@ export default function Workspace({product}:{product:Product}) {
               noteTitle={id=>notes.find(n=>n.id===id)?.title||"Open note"}
               visit={id=>{
                 const note=notes.find(n=>n.id===id);
-                if(!note){alert("Note unavailable. Refresh your library.");return}
+                if(!note){notifyUser("Note unavailable. Refresh your library.");return}
                 if(view==="canvas"&&currentNoteId===id){showReminders(false);return}
                 void go(()=>{showReminders(false);openLibraryNote(note)})
               }} key={userId} uid={userId||"demo"} open={remindersOpen} show={showReminders} visible={space==="notes"&&view==="notes"}/>}
@@ -848,7 +851,7 @@ export default function Workspace({product}:{product:Product}) {
                       onClick={() => {
                         if (publishing) return;
                         if (!shareToSocial) {
-                          setShowShareConfirm(true);
+                          void confirmShare();
                         } else {
                           void publish(false);
                         }
@@ -861,7 +864,7 @@ export default function Workspace({product}:{product:Product}) {
 
                 <div className="text-xs mt-2 mb-4 leading-5 text-slate-500 dark:text-zinc-400">
                  {shareToSocial?<><p className="text-amber-700 dark:text-amber-300">Saved edits and restored versions update this post automatically. Turn sharing off before making private edits.</p>
-                 <button className="font-semibold text-indigo-500 py-2" disabled={publishing||!dayReady} onClick={()=>setShowShareConfirm(true)}>Sync now</button></>:
+                 <button className="font-semibold text-indigo-500 py-2" disabled={publishing||!dayReady} onClick={()=>void confirmShare()}>Sync now</button></>:
                  "Private by default. Sharing makes your post, photos and location visible to your accepted friends on Social."}
                 </div>
                 {dayReady&&<button className="text-sm text-red-600 dark:text-red-400 mb-4 py-2" disabled={clearing||publishing} onClick={()=>clearDay()}>Delete day</button>}
@@ -907,7 +910,7 @@ export default function Workspace({product}:{product:Product}) {
                         key={h.id}
                         onClick={async () => {
                           const {data,error}=await supabase.from("my_day_posts").select("*").eq("id",h.id).eq("user_id",userId).single();
-                          if(error)alert(error.message);else setViewingHistory(data);
+                          if(error)notifyUser(error.message);else setViewingHistory(data);
                         }}
                         className="w-full text-left p-3 rounded-xl bg-white dark:bg-zinc-900 border text-sm hover:shadow"
                       >
@@ -988,8 +991,8 @@ export default function Workspace({product}:{product:Product}) {
                             const text=[post.title,post.content?.note,post.image_url?.startsWith("https://")?post.image_url:""].filter(Boolean).join("\n");
                             try {
                               if(navigator.share) await navigator.share({text});
-                              else {await navigator.clipboard.writeText(text);alert("Post copied");}
-                            } catch(e){if((e as Error).name!=="AbortError") alert("Unable to share this post.");}
+                              else {await navigator.clipboard.writeText(text);notifyUser("Post copied");}
+                            } catch(e){if((e as Error).name!=="AbortError") notifyUser("Unable to share this post.");}
                           }} className="flex items-center gap-1 hover:text-zinc-700"><Share2 size={16} /></button>
                         </div>
                         {openComments === post.id && userId && <Discussion key={post.id} postId={post.id} ids={post.postIds} user={userId} name={displayName} refresh={loadSocialFeed}/>}
@@ -1033,33 +1036,7 @@ export default function Workspace({product}:{product:Product}) {
         setDisplayName(name);setAvatars(old=>({...old,[userId]:photo}));
         showSettings(false);setProfileSavedAt(Date.now());
       }}/>}
-      {showShareConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowShareConfirm(false)}>
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2">Share to Social?</h3>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-5">
-              Your current post and future saved edits, including restored versions, will be visible to your accepted friends on Social, including your photos, signature and any location you added. Friends receive a notification when you share or change your mood. Attached notes and previous versions stay private. Continue?
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowShareConfirm(false)}
-                className="flex-1 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  void publish(true);
-                  setShowShareConfirm(false);
-                }}
-                className="flex-1 py-2.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700"
-              >
-                Share & sync
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }
