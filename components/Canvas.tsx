@@ -1,5 +1,8 @@
 "use client";
 import {askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
+import ShareDialog from "./ShareDialog";
+import share from "./ShareDialog.module.css";
+import {Eye,Link2,Copy,Check,Mail,RefreshCw,Unlink} from "lucide-react";
 import TablePicker from "./TablePicker";
 import drawer from "./NoteDrawer.module.css";
 import {ChevronDown,Ellipsis,SlidersHorizontal} from "lucide-react";
@@ -454,7 +457,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!canEdit || editingTextId || editingCell || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
+      if (!canEdit || editingTextId || editingCell || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], dialog, [role=dialog]"))) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -2157,74 +2160,48 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
         </div>
       )}
 
-      {/* Invite modal */}
-      {showInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowInvite(false)}>
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-xl p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold mb-1">Share & collaborate</h2>
-            <p className="text-sm text-zinc-600 dark:text-zinc-300 mb-4">Choose access, then share the link or invite by email. Collaborators can chat below the canvas and see changes in real time.</p>
-
-            <div className="mb-4">
-              <label className="block text-xs font-medium mb-1">Access</label>
-              <div className="flex gap-2">
-                <button onClick={() => setShareAccess("read")} className={`flex-1 py-2 rounded-lg text-sm border ${shareAccess === "read" ? "bg-indigo-600 text-white border-indigo-600" : ""}`}>Read-only</button>
-                <button onClick={() => setShareAccess("write")} className={`flex-1 py-2 rounded-lg text-sm border ${shareAccess === "write" ? "bg-indigo-600 text-white border-indigo-600" : ""}`}>Can edit</button>
-              </div>
-            </div>
-
-            <div className="mb-4">
-              <p className="text-xs mb-2">Anyone signed in with this link can join for 7 days. Edit links also upgrade existing readers. Read-only links keep existing editors unchanged. Email invitations require the matching verified address.</p>
-              <label htmlFor="note-share-url" className="block text-xs font-medium mb-1">Shareable link ({shareAccess === "write" ? "can edit" : "read-only"})</label>
-              <div className="flex flex-col gap-2">
-                <textarea id="note-share-url" readOnly rows={3} spellCheck={false}
-                  value={getShareLink() || "Preparing a secure link…"}
-                  onFocus={e=>e.currentTarget.select()}
-                  className="block w-full resize-none break-all rounded-xl border border-zinc-300 bg-zinc-50 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-50 px-3 py-2 text-base leading-5 focus:outline-indigo-500"
-                />
-                {typeof navigator!=="undefined"&&typeof navigator.share==="function"&&
-                  <button type="button" onClick={shareOutside} disabled={!getShareLink()} className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white py-3 text-sm font-semibold disabled:opacity-50"><Share2 size={17}/>Share via…</button>}
-                <button onClick={copyShareLink} disabled={!getShareLink()} className="disabled:opacity-50 px-3 py-3 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
-                  {shareCopied ? "Copied!" : "Copy link"}
-                </button>
-              </div>
-            </div>
-
-            <div className="border-t pt-4">
-              {authorized&&access==="owner"&&!isDemo&&<section className="mb-4 border-b pb-4">
-                <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">People with access</h3>
-                <button type="button" disabled={!!changing} onClick={()=>reloadMembers(n=>n+1)} className="p-2 text-xs underline">Refresh</button></div>
-                {members.map(p=><div key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <span className="min-w-0 break-all">{p.name?"@"+p.name:"Unknown member"}<span className="block text-xs opacity-70">{p.access==="write"?"Can edit":"Read-only"}</span></span>
-                  {p.name&&p.access==="read"&&<button type="button" disabled={!!changing} onClick={()=>allowEditing(p.id)} className="shrink-0 rounded-lg border px-3 py-2 text-sm font-medium">{changing===p.id?"Saving…":"Allow editing"}</button>}
-                  <button type="button" disabled={!!changing||sending} className="shrink-0 p-2 text-red-600 dark:text-red-400" onClick={()=>revokeMember(p.id)}>Revoke</button>
-                </div>)}
-                {memberMessage&&<p className="text-xs" role="status">{memberMessage}</p>}
-              </section>}
-              <label className="block text-xs font-medium mb-1">Invite by email</label>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="friend@example.com"
-                  className="flex-1 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-                <button onClick={handleInvite} disabled={sending} className="px-3 py-2 rounded-lg bg-purple-600 text-white text-sm font-medium hover:bg-purple-700">
-                  Send email
-                </button>
-              </div>
-              <button className="py-2 text-xs text-red-500" onClick={disableLinks}>Disable all outstanding links</button>
-              {!getShareLink()&&inviteStatus&&<button className="ml-3 text-sm" onClick={()=>renew(v=>v+1)}>Retry</button>}
-              {inviteStatus && <p role="status" className="text-xs mt-2">{inviteStatus}</p>}
-              <p className="text-xs text-zinc-400 mt-2">{isDemo?"Demo invitation only. No email will be sent.":"Sends the invite email automatically."}</p>
-            </div>
-
-            <button onClick={() => { setShowInvite(false); setInviteStatus(""); }} className="w-full mt-4 py-2 text-sm text-zinc-500 hover:underline">
-              Close
-            </button>
+      {showInvite&&<ShareDialog title={title||"Untitled note"} close={()=>{setShowInvite(false);setInviteStatus("")}}>
+        <section>
+          <h3>Access for new invitations</h3>
+          <div className={share.segment} role="group" aria-label="Access">
+            <button aria-pressed={shareAccess==="read"} onClick={()=>setShareAccess("read")}><Eye size={16}/>Read-only</button>
+            <button aria-pressed={shareAccess==="write"} onClick={()=>setShareAccess("write")}><Pencil size={15}/>Can edit</button>
           </div>
-        </div>
-      )}
+          <p>{shareAccess==="write"?"Anyone signed in with this link can edit, including existing readers.":"Anyone signed in with this link can view. Existing editors keep edit access."} The link expires in 7 days.</p>
+          <div className={share.field}>
+            <Link2 size={17}/>
+            <input id="note-share-url" aria-label="Shareable link" readOnly value={getShareLink()} placeholder="Preparing a secure link…" onFocus={e=>e.currentTarget.select()}/>
+          </div>
+          <div className={share.line+" "+share.actions}>
+            <button className={share.primary} onClick={copyShareLink} disabled={!getShareLink()}>
+              {shareCopied?<><Check size={16}/>Copied!</>:<><Copy size={16}/>Copy link</>}
+            </button>
+            {typeof navigator.share==="function"&&<button onClick={shareOutside} disabled={!getShareLink()}><Share2 size={16}/>Share via…</button>}
+          </div>
+        </section>
+        <section>
+          <label htmlFor="invite-email">Invite by email</label>
+          <form className={share.line} onSubmit={e=>{e.preventDefault();void handleInvite()}}>
+            <div className={share.field}><Mail size={16}/><input id="invite-email" type="email" required value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="friend@example.com"/></div>
+            <button className={share.primary} disabled={sending||!inviteEmail.trim()}><Send size={15}/>{sending?"Sending…":"Invite"}</button>
+          </form>
+          <p>{isDemo?"Demo only. No email will be sent.":"Recipients must sign in with the invited, verified address."}</p>
+        </section>
+        {inviteStatus&&<p role="status" className={share.status}>{inviteStatus}{!getShareLink()&&<button onClick={()=>renew(v=>v+1)}>Retry</button>}</p>}
+        {authorized&&access==="owner"&&!isDemo&&<section>
+          <div className={share.line}><h3>People with access</h3>
+            <button className={share.refresh} title="Refresh" aria-label="Refresh people" disabled={!!changing} onClick={()=>reloadMembers(n=>n+1)}><RefreshCw size={16}/></button>
+          </div>
+          {members.map(p=><div key={p.id} className={share.member}>
+            <span aria-hidden className={share.badge}>{p.name?.[0]?.toUpperCase()||"?"}</span>
+            <div className={share.person}><strong title={p.name}>{p.name?"@"+p.name:"Unknown member"}</strong><small>{p.access==="write"?"Can edit":"Read-only"}</small></div>
+            {p.name&&p.access==="read"&&<button disabled={!!changing} onClick={()=>allowEditing(p.id)}>{changing===p.id?"Saving…":"Allow editing"}</button>}
+            <button disabled={!!changing||sending} className={share.danger} onClick={()=>revokeMember(p.id)}>Revoke</button>
+          </div>)}
+          {memberMessage&&<p role="status">{memberMessage}</p>}
+        </section>}
+        <footer><button className={share.danger} onClick={disableLinks}><Unlink size={14}/>Disable all outstanding links</button></footer>
+      </ShareDialog>}
     </div>
   );
 }
