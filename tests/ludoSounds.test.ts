@@ -1,5 +1,10 @@
 import { it, expect } from "vitest";
-import { ludoEvent, effectSamples } from "../lib/ludoSounds";
+import {
+  ludoEvent,
+  effectSamples,
+  movementFrames,
+  clip,
+} from "../lib/ludoSounds";
 import { startSolo, playSolo } from "../lib/solo";
 it("only plays the fart for an actual capture, not for landing together on a star", () => {
   const s = startSolo("Ludo");
@@ -30,3 +35,46 @@ it.each(["roll", "capture", "move", "win", "six"] as const)(
     expect(Math.abs(samples[samples.length - 1])).toBe(0);
   },
 );
+it("sounds each square and delays capture until landing", () => {
+  const frames = movementFrames([10, 16], [16, -1]);
+  expect(frames).toEqual([
+    [11, 16],
+    [12, 16],
+    [13, 16],
+    [14, 16],
+    [15, 16],
+    [16, -1],
+  ]);
+  expect(movementFrames([-1], [0])).toEqual([[0]]);
+  expect(movementFrames([51], [56]).length).toBe(5);
+});
+it("builds a playable WAV file for the move", () => {
+  const data = atob(clip("move").split(",")[1]);
+  expect(data.slice(0, 4)).toBe("RIFF");
+  expect(data.slice(8, 12)).toBe("WAVE");
+  expect(data.length).toBe(44 + 24000 * 0.25 * 2);
+});
+
+import { voiceCues } from "../lib/ludoVoice";
+it("distinguishes a capture from being sent back", () => {
+  const s = startSolo("Ludo");
+  s.board.last = s.board.die = 1;
+  s.board.pieces[0] = 14;
+  s.board.pieces[4] = 2;
+  const end = playSolo(s, "0");
+  expect(voiceCues(s, end)).toEqual(["capture"]);
+  expect(voiceCues({ ...s, seat: 1 }, { ...end, seat: 1 })).toEqual([
+    "back",
+    "turn",
+  ]);
+});
+it("recognizes coming out, the home lane and finishing", () => {
+  const s = startSolo("Ludo");
+  s.board.last = s.board.die = 6;
+  expect(voiceCues(s, playSolo(s, "0"))).toEqual(["exit"]);
+  s.board.pieces[0] = 45;
+  expect(voiceCues(s, playSolo(s, "0"))).toEqual(["lane"]);
+  s.board.pieces.fill(56);
+  s.board.pieces[0] = 50;
+  expect(voiceCues(s, playSolo(s, "0"))).toEqual(["home", "win"]);
+});

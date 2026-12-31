@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX } from "lucide-react";
-import { ludoEvent, playEffect } from "@/lib/ludoSounds";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import LudoVoices from "./LudoVoices";
+import { voiceStore, voiceCues, type Voices, type Cue } from "@/lib/ludoVoice";
+import { Mic, Volume2, VolumeX } from "lucide-react";
+import {
+  ludoEvent,
+  clip,
+  type Effect,
+  movementFrames,
+  stepTime,
+} from "@/lib/ludoSounds";
 import { ludoIndex, movable, type Room } from "@/lib/solo";
 
 const names = ["Red", "Blue", "Yellow", "Green"];
@@ -48,18 +56,73 @@ export default function Ludo({
   room,
   can,
   move,
+  account,
+  editingVoice,
+  animating,
 }: {
+  account: string;
+  editingVoice: (on: boolean) => void;
+  animating: (active: boolean) => void;
   room: Room;
   can: boolean;
   move: (v: string) => void;
 }) {
-  const { pieces, die, last } = room.board;
+  const { die, last } = room.board;
+  const [frame, showFrame] = useState<number[] | null>(null);
+  const pieces = frame ?? room.board.pieces;
   // Friend rooms retain their original server-side 52-step circuit.
   const finish = room.id === "solo" ? 56 : 57;
   const side = (i: number) => (i * 16) / pieces.length;
   const mine = side(room.seat),
     current = side(room.turn);
-  const ctx = useRef<AudioContext | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const [editing, open] = useState(false);
+  const [voices, change] = useState<Voices>({});
+  const recording = useRef(false);
+  const speech = useRef<HTMLAudioElement | null>(null);
+  const queue = useRef<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    voiceStore(account)
+      .then((data) => {
+        if (active) change(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      editingVoice(false);
+      speech.current?.pause();
+      speech.current = null;
+      queue.current = [];
+    };
+  }, [account, editingVoice]);
+  function speak(cues: Cue[]) {
+    const audio = speech.current;
+    if (!audio || recording.current) return;
+    const urls = cues.map((k) => voices[k]).filter((x): x is string => !!x);
+    if (!urls.length) return;
+    queue.current.push(...urls);
+    function next() {
+      if (!audio || audio !== speech.current || recording.current) return;
+      const url = queue.current.shift();
+      if (!url) {
+        audio.onended = null;
+        return;
+      }
+      audio.onended = next;
+      audio.src = url;
+      void Promise.resolve(audio.play()).catch(() => {
+        if (speech.current === audio) {
+          audio.onended = null;
+          queue.current = [];
+          setBlocked(true);
+        }
+      });
+    }
+    if (!audio.onended) next();
+  }
+  const [blocked, setBlocked] = useState(false);
+  const request = useRef(0);
   const [muted, mute] = useState(() => {
     try {
       return localStorage.getItem("ludo.mute") === "1";
@@ -70,32 +133,104 @@ export default function Ludo({
   const previous = useRef(room);
   const dieRef = useRef<SVGSVGElement>(null);
   const [rolling, spin] = useState(0);
+  function sound(effect: Effect) {
+    const audio = player.current;
+    if (!audio || recording.current) return;
+    const id = ++request.current;
+    audio.src = clip(effect);
+    void Promise.resolve(audio.play())
+      .then(() => {
+        if (id === request.current) setBlocked(false);
+      })
+      .catch(() => {
+        if (id === request.current) setBlocked(true);
+      });
+  }
   function unlock() {
-    try {
-      if (!ctx.current) ctx.current = new AudioContext();
-      if (ctx.current.state !== "running")
-        void ctx.current.resume().catch(() => {});
-    } catch {
-      /* Gameplay remains available on silent devices. */
+    if (!player.current) player.current = new Audio();
+    if (!speech.current) {
+      const audio = (speech.current = new Audio());
+      audio.src = clip("move");
+      audio.volume = 0;
+      void Promise.resolve(audio.play())
+        .then(() => {
+          if (!audio.onended) audio.pause();
+          audio.volume = 1;
+        })
+        .catch(() => {
+          audio.volume = 1;
+        });
     }
+    sound("move");
   }
   function silence() {
-    void ctx.current?.close().catch(() => {});
-    ctx.current = null;
+    request.current++;
+    player.current?.pause();
+    player.current = null;
+    speech.current?.pause();
+    speech.current = null;
+    queue.current = [];
+    setBlocked(false);
   }
-  useEffect(() => () => silence(), []);
-  useEffect(() => {
-    const event = ludoEvent(previous.current, room);
+  useEffect(
+    () => () => {
+      request.current++;
+      player.current?.pause();
+      player.current = null;
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    const prior = previous.current;
+    const event = ludoEvent(prior, room);
     previous.current = room;
-    if (!event) {
-      spin(0);
-      return;
-    }
-    playEffect(ctx.current, event);
+    spin(0);
+    showFrame(null);
+    if (!event) return;
+    const cues = voiceCues(prior, room);
     if (event !== "roll") {
-      spin(0);
-      return;
+      const frames = movementFrames(prior.board.pieces, room.board.pieces);
+      if (!frames.length) return;
+      animating(true);
+      const mover = room.board.pieces.findIndex(
+        (p, i) => p > prior.board.pieces[i],
+      );
+      if (prior.board.pieces[mover] >= 0)
+        speak([Math.floor(mover / 4) === room.seat ? "move" : "rivalMove"]);
+      showFrame(prior.board.pieces);
+      const timers = frames.map((piecePositions, i) =>
+        setTimeout(
+          () => {
+            showFrame(piecePositions);
+            sound("move");
+          },
+          80 + i * stepTime,
+        ),
+      );
+      timers.push(
+        setTimeout(
+          () => {
+            speak(cues);
+            if (
+              event === "capture" &&
+              !cues.some((c) => voices[c] && (c === "capture" || c === "back"))
+            )
+              sound(event);
+            if (event === "win" && !voices.win && !voices.loss) sound(event);
+            showFrame(null);
+            animating(false);
+          },
+          80 + frames.length * stepTime,
+        ),
+      );
+      return () => {
+        timers.forEach(clearTimeout);
+        animating(false);
+      };
     }
+    animating(true);
+    sound("roll");
+    if (prior.turn === room.seat) speak(["roll"]);
     const reduced = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     )?.matches;
@@ -121,15 +256,18 @@ export default function Ludo({
     const end = setTimeout(() => {
       clearInterval(interval);
       spin(0);
-      if (last === 6) playEffect(ctx.current, "six");
+      animating(false);
+      speak(cues);
+      if (last === 6 && !cues.some((c) => voices[c])) sound("six");
     }, 540);
     return () => {
       clearTimeout(end);
       clearInterval(interval);
       animation?.cancel();
+      animating(false);
     };
   }, [room.id, room.rev]);
-  const live = !rolling && can && room.status === "playing";
+  const live = !frame && !rolling && can && room.status === "playing";
   const enabled = (i: number) =>
     live &&
     !!die &&
@@ -152,7 +290,7 @@ export default function Ludo({
     <div
       className="space-y-3 select-none"
       onClickCapture={() => {
-        if (!muted) unlock();
+        if (!muted && !player.current) unlock();
       }}
     >
       <div className="flex items-center justify-between font-semibold text-sm">
@@ -161,21 +299,54 @@ export default function Ludo({
             className="rounded-full size-3"
             style={{ background: colors[current] }}
           />
-          {rolling ? "Rolling…" : status}
+          {rolling ? "Rolling…" : frame ? "Moving…" : status}
         </span>
         <button
-          className="p-2 rounded-full bg-zinc-500/10"
-          aria-label={muted ? "Enable sound" : "Mute sound"}
+          className="ml-auto mr-2 inline-flex gap-1 items-center rounded-xl px-2 py-2 bg-zinc-500/10"
           onClick={() => {
-            if (muted) unlock();
+            recording.current = true;
+            player.current?.pause();
+            speech.current?.pause();
+            if (speech.current) speech.current.onended = null;
+            queue.current = [];
+            open(true);
+            editingVoice(true);
+          }}
+        >
+          <Mic size={16} />
+          Voices
+        </button>
+        {editing && (
+          <LudoVoices
+            account={account}
+            voices={voices}
+            change={change}
+            close={() => {
+              recording.current = false;
+              open(false);
+              editingVoice(false);
+            }}
+          />
+        )}
+        <button
+          className="p-2 rounded-full bg-zinc-500/10"
+          aria-label={muted || blocked ? "Enable sound" : "Mute sound"}
+          onClick={() => {
+            if (muted || blocked) unlock();
             else silence();
-            mute(!muted);
+            mute(!muted && !blocked);
             try {
-              localStorage.setItem("ludo.mute", muted ? "0" : "1");
+              localStorage.setItem("ludo.mute", muted || blocked ? "0" : "1");
             } catch {}
           }}
         >
-          {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+          {blocked ? (
+            "Tap for sound"
+          ) : muted ? (
+            <VolumeX size={20} />
+          ) : (
+            <Volume2 size={20} />
+          )}
         </button>
       </div>
       <svg
@@ -317,6 +488,8 @@ export default function Ludo({
             return (
               <g
                 key={i}
+                data-token={i}
+                data-position={pieces[i]}
                 transform={`translate(${x + ((n % cols) - (cols - 1) / 2) * shift} ${y + (Math.floor(n / cols) - (Math.ceil(stack.length / cols) - 1) / 2) * shift}) scale(${scale})`}
                 style={{ cursor: enabled(i) ? "pointer" : "default" }}
                 onClick={() => {
