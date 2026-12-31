@@ -1,7 +1,7 @@
 "use client";
-import {showActions,askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
+import {askDraft,notifyUser,confirmAction} from "@/components/AppDialog";
 import drawer from "./NoteDrawer.module.css";
-import {ChevronDown,Ellipsis} from "lucide-react";
+import {ChevronDown,Ellipsis,SlidersHorizontal} from "lucide-react";
 import type {PaperSelection} from "./PaperField";
 import PaperEditor,{PaperTools} from "./PaperEditor";
 import type {PaperNote} from "../lib/templates";
@@ -11,7 +11,7 @@ import type {DiagramNote} from "../lib/templates";
 import {noteLink} from "../lib/products";
 import Discussion from "./NoteCallPanel";
 import { flushSync } from "react-dom";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { Children, useEffect, useRef, useState, useCallback } from "react";
 import { Path, Shape, Stage, Arrow, Layer, Rect, Circle, Ellipse, Text, Line, RegularPolygon, Image as KonvaImage, Group, Transformer } from "react-konva";
 import {autoTag} from "../lib/noteKinds";
 import {useBack} from "../lib/useBack";
@@ -264,8 +264,26 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   }
   const [diagramPanel,setDiagramPanel]=useState<HTMLDivElement|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
-  function collapse(){setDrawerOpen(false);setShowShapes(false)}
-  useBack(drawerOpen,collapse,6);
+  const [expanded,expand]=useState(false);
+  const [more,setMore]=useState(false);
+  const toolbar=useRef<HTMLDivElement>(null);
+  const dots=useRef<HTMLButtonElement>(null);
+  const [slots,setSlots]=useState(0);
+  function collapse(){setDrawerOpen(false);setShowShapes(false);expand(false);setMore(false)}
+  useBack(drawerOpen||expanded||more,collapse,6);
+  useEffect(()=>{
+    if(!more&&!expanded&&!drawerOpen)return;
+    function outside(e:Event){if(!toolbar.current?.contains(e.target as Node))collapse()}
+    function escape(e:KeyboardEvent){if(e.key==="Escape"){collapse();if(more)dots.current?.focus()}}
+    document.addEventListener("pointerdown",outside,true);
+    document.addEventListener("focusin",outside);
+    document.addEventListener("keydown",escape);
+    return ()=>{
+      document.removeEventListener("pointerdown",outside,true);
+      document.removeEventListener("focusin",outside);
+      document.removeEventListener("keydown",escape);
+    };
+  },[more,expanded,drawerOpen]);
   const [showShapes, setShowShapes] = useState(false);
 
   const [templateTag]=useState(()=>seed?autoTag(seed):undefined);
@@ -322,6 +340,13 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   const [authorized, setAuthorized] = useState(false);
   const [ready, setReady] = useState(false);
   const writable = access !== "read";
+  useEffect(()=>{
+    const el=toolbar.current;
+    if(!el)return;
+    const observer=new ResizeObserver(([entry])=>setSlots(Math.floor(entry.contentRect.width/34)));
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[mounted,authorized]);
   const canEdit = !currentNoteId || (authorized && ready && writable);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState("");
@@ -1258,9 +1283,8 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
     tr?.getLayer()?.batchDraw();
   };
 
-  function openActions(){
-    collapse();
-    showActions(title||"Untitled Note",Ellipsis,[
+  function noteActions(){
+    return [
       ...(canEdit&&!savingNow?[{label:"Save",icon:Save,run:()=>void quickSave(false)}]:[]),
       ...(!savingNow&&(!currentNoteId||authorized)?[{label:"Save as new",icon:SaveAll,run:()=>void quickSave(true)}]:[]),
       ...(!studio&&!paper?[{label:"Snapshot",icon:Camera,run:takeSnapshot}]:[]),
@@ -1270,7 +1294,7 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
         }else if(await confirmAction("Clear the note canvas?","Clear canvas"))clearCanvas();
       }}]:[]),
       ...(onDelete&&authorized&&access==="owner"&&!savingNow?[{label:"Delete note",icon:Trash2,danger:true,run:onDelete}]:[])
-    ]);
+    ];
   }
 
   const selectShape = (shape: Tool) => {
@@ -1482,6 +1506,74 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
   }
   if(currentNoteId&&!authorized)return <div role="status" className="p-6 text-sm">{joinError||"Checking note access…"}</div>;
 
+  const icons=Children.toArray([
+        <button key="Undo" aria-label="Undo" title="Undo" disabled={!canEdit||historyIndex<=0} onClick={undo}><Undo2 size={19}/></button>,
+        <button key="Redo" aria-label="Redo" title="Redo" disabled={!canEdit||historyIndex>=history.length-1} onClick={redo}><Redo2 size={19}/></button>,
+        canEdit&&(paper||studio||selectedTable||stroke||fill||ink)&&
+          <button key="format" title={paper?"Notebook style":studio?"Diagram tools":selectedTable?"Table options":"Appearance"}
+            aria-expanded={drawerOpen} onPointerDown={e=>{if(paper)captureWords(e.currentTarget)}}
+            onClick={e=>{if(!e.detail&&paper)captureWords(e.currentTarget);collapse();setDrawerOpen(!drawerOpen)}}><SlidersHorizontal/></button>,
+          [
+            { id: "select" as Tool, icon: MousePointer2, label: "Select" },
+            { id: "text" as Tool, icon: Type, label: "Text" },
+            { id: "heading" as Tool, icon: Heading, label: "Heading" },
+            { id: "bullet" as Tool, icon: List, label: "Bullet" },
+            { id: "eraser" as Tool, icon: Eraser, label: "Eraser" },
+            { id: "table" as Tool, icon: Table, label: "Table" },
+            { id: "sticky" as Tool, icon: StickyNote, label: "Sticky Note" },
+            {id:"bucket" as Tool, icon:PaintBucket,label:"Fill color"},
+          ].filter(({id})=>!allowed||allowed.includes(id)).map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              disabled={!canEdit && id!=="select"}
+              title={label} aria-label={label} aria-pressed={tool===id}
+              onPointerDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
+              onMouseDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
+              onClick={() => {
+                collapse();
+                if(id==="bullet"&&textEditRef.current){changeList(textEditRef.current,false);return}
+
+                if(id==="sticky"){
+                  const box=containerRef.current;
+                  setShowShapes(false);
+                  transformerRef.current?.nodes([]);
+                  createStickyAt({x:(box?.scrollLeft||0)+Math.max(104,size.width/2),y:(box?.scrollTop||0)+80});
+                  return;
+                }
+                if (id === "table") {
+                  setTool(showTableDropdown ? "select" : "table");
+                } else setTool(id);
+                setSelectedId(null);
+                transformerRef.current?.nodes([]);
+                setShowShapes(false);
+              }}
+            >
+              <Icon size={16} />
+            </button>
+          )),
+        free&&[
+            <button key="Shapes"
+              disabled={!canEdit} aria-label="Shapes" title="Shapes"
+              onClick={() => {collapse();setTool("select");setShowShapes(!showShapes);}}
+              aria-pressed={Object.hasOwn(diagrams,tool)||["rect","circle","oval","triangle","line","arrow","curve","doubleArrow"].includes(tool)}
+            >
+              <Shapes size={16} />
+            </button>,
+          <button key="Image" disabled={!canEdit} aria-label="Image" title="Image" onClick={() => {collapse();fileInputRef.current?.click()}}>
+            <ImageIcon size={16} />
+          </button>,
+          <button key="Brush" disabled={!canEdit} aria-label="Brush" title="Brush" onClick={() => { collapse();setTool("brush"); setSelectedId(null); transformerRef.current?.nodes([]); }} aria-pressed={tool === "brush"}>
+            <Brush size={16} />
+          </button>,
+          <button key="Pencil" disabled={!canEdit} aria-label="Pencil" title="Pencil" onClick={() => { collapse();setTool("pencil"); setSelectedId(null); transformerRef.current?.nodes([]); }} aria-pressed={tool === "pencil"}>
+            <Pencil size={16} />
+          </button>,
+        ],
+        <button key="Calculator" title="Calculator" aria-label="Calculator" onClick={()=>{collapse();openCalculator()}}><CalculatorIcon/></button>,
+        <button key="Invite" aria-label="Invite" disabled={!authorized||access!=="owner"} title="Invite" onClick={()=>{collapse();setLinkGrant(null);setShowInvite(true)}}><Users size={18}/></button>,
+      ]);
+  const overflow=icons.length+2>slots;
+  const visibleTools=Math.max(0,slots-(overflow?3:2));
   return (
     <div data-note-editor className="relative flex flex-col h-full min-h-0 overflow-clip min-w-0 overscroll-contain [&_input:focus]:outline-blue-500 [&_textarea:not([data-inline-editor]):focus]:outline-blue-500">
       <style>{`@media (pointer:coarse){[class~="group/shell"]:has([data-note-editor]) :is(input,textarea,select):not([data-inline-editor]){font-size:16px!important}}`}</style>
@@ -1493,27 +1585,23 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
 
-      <div className={drawer.bar} role="group" aria-label="Editor toolbar">
-        <button type="button" aria-expanded={drawerOpen} aria-controls="note-tools"
-          onPointerDown={e=>{if(!drawerOpen&&paper)captureWords(e.currentTarget)}}
-          onClick={e=>{if(drawerOpen)collapse();else{if(!e.detail&&paper)captureWords(e.currentTarget);setDrawerOpen(true)}}}>
-          Tools <ChevronDown size={16}/>
-        </button>
-        <button aria-label="Undo" title="Undo" disabled={!canEdit||historyIndex<=0} onClick={undo}><Undo2 size={19}/></button>
-        <button aria-label="Redo" title="Redo" disabled={!canEdit||historyIndex>=history.length-1} onClick={redo}><Redo2 size={19}/></button>
-        <span className="flex-1 truncate capitalize text-xs">{selectedTable?"Table selected":tool==="select"?kind:tool}</span>
-        <button aria-label="Invite" disabled={!authorized||access!=="owner"} title="Invite" onClick={()=>{collapse();setLinkGrant(null);setShowInvite(true)}}><Users size={18}/><span>Invite</span></button>
-        <button title="Save" disabled={!canEdit||savingNow} onClick={()=>{collapse();void quickSave(false)}} aria-label="Save note" className={drawer.save}>
-          <Save size={17}/>{savingNow?"…":"Save"}
-        </button>
-        <button aria-label="More note actions" aria-haspopup="dialog" title="More note actions" onClick={openActions}><Ellipsis size={22}/></button>
-      </div>
-      {drawerOpen&&<>
-        <button aria-label="Close tools" className="absolute z-30 inset-x-0 top-14 bottom-0 bg-black/20" onClick={collapse}/>
-        <aside id="note-tools" aria-label="Note tools" className={drawer.panel} onKeyDown={e=>{if(e.key==="Escape")collapse()}}>
-          <div className={drawer.grid}>
-            <button onClick={()=>{collapse();openCalculator()}}><CalculatorIcon size={18}/>Calculator</button>
-          </div>
+      <div ref={toolbar} className={drawer.bar} role="group" aria-label="Editor toolbar">
+        <div className={drawer.row}>
+          {icons.slice(0,visibleTools)}
+          <div className="flex-1"/>
+          {overflow&&<button title={expanded?"Collapse tools":"Expand tools"} aria-label={expanded?"Collapse tools":"Expand tools"} aria-controls="extra-tools" aria-expanded={expanded}
+            onClick={()=>{collapse();expand(!expanded)}}><ChevronDown/></button>}
+          <button title="Save" disabled={!canEdit||savingNow} onClick={()=>{collapse();void quickSave(false)}} aria-label="Save note" className={drawer.save}><Save/></button>
+          <button ref={dots} aria-label="More note actions" aria-expanded={more} aria-controls="note-actions" title="More note actions"
+            onClick={()=>{collapse();setMore(!more)}}><Ellipsis/></button>
+        </div>
+        {overflow&&expanded&&<div className={drawer.row} id="extra-tools">{icons.slice(visibleTools)}</div>}
+        {more&&<div id="note-actions" role="group" aria-label="Note actions" className={drawer.actions}>
+          {noteActions().map(({label,icon:Icon,run})=><button key={label} data-danger={label==="Delete note"||label.startsWith("Clear ")}
+            onClick={()=>{collapse();dots.current?.focus();void run()}}><Icon size={16}/>{label}</button>)}
+        </div>}
+        {(drawerOpen||showShapes)&&<aside id="note-tools" aria-label="Note tools" className={drawer.panel}>
+          {drawerOpen&&<>
           {paper&&canEdit&&<><h3>Notebook style</h3>
           <PaperTools selection={captured} finish={()=>{selectRange(null);collapse()}} page={paper} change={patch=>setObjects(prev=>prev.map(o=>o.id===paper.id&&o.type==="paper"?{...o,...patch}:o))}/></>}
         {canEdit && selectedTable && (
@@ -1582,72 +1670,14 @@ export default function Canvas({ onDelete, openCalculator, openChat, seed, saved
         </div>}
           {studio&&canEdit&&<div ref={setDiagramPanel}/>}
           {!selectedTable&&canEdit&&objects.some(o=>o.type==="table")&&!tasks&&<p className="mt-3 text-xs">Select a table on the page to edit its rows, columns and totals here.</p>}
-          {(free||!!allowed?.length)&&<><h3>Content</h3>
-          <div className={drawer.grid}>
-          {[
-            { id: "text" as Tool, icon: Type, label: "Text" },
-            { id: "heading" as Tool, icon: Heading, label: "Heading" },
-            { id: "bullet" as Tool, icon: List, label: "Bullet" },
-            { id: "eraser" as Tool, icon: Eraser, label: "Eraser" },
-            { id: "select" as Tool, icon: MousePointer2, label: "Select" },
-            { id: "table" as Tool, icon: Table, label: "Table" },
-            { id: "sticky" as Tool, icon: StickyNote, label: "Sticky Note" },
-            {id:"bucket" as Tool, icon:PaintBucket,label:"Fill color"},
-          ].filter(({id})=>!allowed||allowed.includes(id)).map(({ id, icon: Icon, label }) => (
-            <button
-              key={id}
-              disabled={!canEdit && id!=="select"}
-              title={label}
-              onPointerDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
-              onMouseDown={event=>{if(id==="bullet"&&textEditRef.current)event.preventDefault()}}
-              onClick={() => {
-                collapse();
-                if(id==="bullet"&&textEditRef.current){changeList(textEditRef.current,false);return}
-
-                if(id==="sticky"){
-                  const box=containerRef.current;
-                  setShowShapes(false);
-                  transformerRef.current?.nodes([]);
-                  createStickyAt({x:(box?.scrollLeft||0)+Math.max(104,size.width/2),y:(box?.scrollTop||0)+80});
-                  return;
-                }
-                if (id === "table") {
-                  setTool(showTableDropdown ? "select" : "table");
-                } else setTool(id);
-                setSelectedId(null);
-                transformerRef.current?.nodes([]);
-                setShowShapes(false);
-              }}
-              className={`p-2 rounded-lg transition ${tool === id ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
-            >
-              <Icon size={18} />{label}
-            </button>
-          ))}
-          </div></>}
-          {free&&<><h3>Drawing & media</h3><div className={drawer.grid}>
-            <button
-              title="Shapes"
-              onClick={() => {setTool("select"); setShowShapes(s => !s);}}
-              className={`p-2 rounded-lg transition ${Object.hasOwn(diagrams,tool)||["rect","circle","oval","triangle","line","arrow","curve","doubleArrow"].includes(tool) ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}
-            >
-              <Shapes size={18} />Shapes
-            </button>
-          <button title="Image" onClick={() => {collapse();fileInputRef.current?.click()}} className="p-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">
-            <ImageIcon size={18} />Image
-          </button>
-          <button title="Brush" onClick={() => { collapse();setTool("brush"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "brush" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
-            <Brush size={18} />Brush
-          </button>
-          <button title="Pencil" onClick={() => { collapse();setTool("pencil"); setSelectedId(null); transformerRef.current?.nodes([]); }} className={`p-2 rounded-lg transition ${tool === "pencil" ? "bg-blue-600 text-white" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>
-            <Pencil size={18} />Pencil
-          </button></div></>}
+          </>}
         {showShapes&&<div ref={shapesMenuRef} className="mt-2 grid grid-cols-5 gap-1 p-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl">
         {shapeTools.map(s=><button key={s.id} aria-label={s.label} title={s.label} className="grid place-items-center h-9 rounded-lg bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 hover:bg-indigo-100" onClick={()=>{collapse();selectShape(s.id)}}>
           <svg aria-hidden viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={shapePaths[s.id]}/></svg>
         </button>)}
         </div>}
-        </aside>
-      </>}
+        </aside>}
+      </div>
       {["line","arrow","doubleArrow","curve"].includes(tool)&&<p className="text-xs py-1 text-center">Drag to draw or tap for a standard size</p>}
 
       {showTableDropdown&&<div className="max-h-[42%] overflow-y-auto [&_input]:text-base [&_textarea]:text-base p-3 border-b bg-white dark:bg-zinc-900 shrink-0">
