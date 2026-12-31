@@ -4,7 +4,9 @@
   overflow-y:auto;overscroll-behavior:contain; padding:0 14px calc(24px + env(safe-area-inset-bottom));
   box-shadow:8px 0 22px #11122321; font-size:14px;
 }
-.panel header {display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:inherit;z-index:2;border-bottom:1px solid #8884;padding:5px 0}
+.pinned {position:sticky;top:0;background:inherit;z-index:2;border-bottom:1px solid #8884;padding-bottom:12px}
+.pinned .grid button {justify-content:center;font-weight:600}
+.panel header {display:flex;justify-content:space-between;align-items:center;padding:5px 0}
 .panel header button {display:grid;place-items:center;width:44px;height:44px}
 .panel h3 {font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;margin:16px 0 8px;color:#61657a}
 .grid,.table {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
